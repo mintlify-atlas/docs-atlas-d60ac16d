@@ -1,0 +1,80 @@
+{
+  "projectType": "general",
+  "projectName": "OpenCV-Controlled Robotic Hand",
+  "projectDescription": "A computer vision-based robotic hand control system using OpenCV, MediaPipe, and Arduino for hand gesture tracking with temperature monitoring.",
+  "theme": "aspen",
+  "primaryColor": "#040404",
+  "lightColor": "#b95676",
+  "darkColor": "#aeae95",
+  "navigation": {
+    "groups": [
+      {
+        "group": "Overview",
+        "pages": [
+          "introduction",
+          "features"
+        ]
+      },
+      {
+        "group": "Getting Started",
+        "pages": [
+          "quick-start",
+          "hardware-setup",
+          "software-installation"
+        ]
+      },
+      {
+        "group": "Components",
+        "pages": [
+          "components/vision-system",
+          "components/microcontroller",
+          "components/hand-tracking"
+        ]
+      },
+      {
+        "group": "Guides",
+        "pages": [
+          "guides/calibration",
+          "guides/gesture-control",
+          "guides/temperature-monitoring"
+        ]
+      },
+      {
+        "group": "Reference",
+        "pages": [
+          "reference/python-api",
+          "reference/microcontroller-api",
+          "reference/configuration"
+        ]
+      },
+      {
+        "group": "Troubleshooting",
+        "pages": [
+          "troubleshooting/common-issues",
+          "troubleshooting/serial-communication",
+          "troubleshooting/camera-setup"
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Real-time hand gesture tracking using MediaPipe and OpenCV",
+    "Servo motor control via Arduino microcontroller",
+    "Temperature monitoring with safety threshold alerts",
+    "Finger position classification (High/Medium/Low angles)",
+    "Serial communication between Python and AVR microcontroller",
+    "Visual feedback with OpenCV display window"
+  ],
+  "publicApiSurface": [
+    "calculate_angle(a, b, c)",
+    "classify_angle(angle)",
+    "USART_init()",
+    "USART_send(data)",
+    "USART_send_string(str)",
+    "ADC_init()",
+    "ADC_read(channel)",
+    "Timer1_init()",
+    "set_servo_position(channel, position)",
+    "read_temperature()"
+  ]
+}
