@@ -1,0 +1,159 @@
+---
+title: Introduction
+description: Learn about the OpenCV-Controlled Robotic Hand project that combines computer vision, hand tracking, and Arduino-based servo control with temperature monitoring
+---
+
+## What is the OpenCV-Controlled Robotic Hand?
+
+The OpenCV-Controlled Robotic Hand is an interactive robotics project that uses computer vision to track hand gestures in real-time and replicate those movements on a physical robotic hand. The system also includes temperature monitoring for safety, automatically protecting the robot when ambient temperatures exceed safe operating limits.
+
+<CardGroup cols={2}>
+  <Card title="Real-Time Hand Tracking" icon="hand">
+    Uses MediaPipe to detect and track finger positions from webcam input
+  </Card>
+  <Card title="Gesture Classification" icon="brain">
+    Calculates finger angles and classifies them into High, Medium, or Low positions
+  </Card>
+  <Card title="Arduino Control" icon="microchip">
+    Sends servo commands via serial communication to control robotic fingers
+  </Card>
+  <Card title="Temperature Monitoring" icon="temperature-half">
+    Monitors ambient temperature with TMP36 sensor and triggers safety protocols
+  </Card>
+</CardGroup>
+
+## Key Technologies
+
+### Computer Vision Stack
+
+The project leverages powerful computer vision libraries to enable real-time hand tracking:
+
+- **OpenCV**: Handles webcam input, image processing, and visual display
+- **MediaPipe**: Google's ML solution for accurate hand landmark detection
+- **NumPy**: Performs mathematical calculations for angle computation
+
+### Hardware Control
+
+- **Arduino/AVR Microcontroller**: Runs at 16 MHz to control servos and read sensors
+- **UART Communication**: 9600 baud serial communication between Python and Arduino
+- **PWM Servo Control**: Timer1-based Fast PWM mode for precise servo positioning
+- **ADC Temperature Sensing**: Reads TMP36 sensor values with 10-bit resolution
+
+### Communication Protocol
+
+The system uses a simple text-based protocol over serial:
+
+```python
+# Python sends finger states (Index, Middle, Ring, Little)
+"H,M,L,H\n"  # High, Medium, Low, High
+```
+
+```c
+// Arduino sends temperature readings
+"Temperature: 25.34 C\r\n"
+"WARNING: High temperature detected!\r\n"
+```
+
+## How It Works
+
+<Steps>
+  <Step title="Camera Capture">
+    The webcam captures live video feed at standard resolution (640x480)
+  </Step>
+  
+  <Step title="Hand Detection">
+    MediaPipe processes each frame to detect hand landmarks (21 points per hand)
+  </Step>
+  
+  <Step title="Angle Calculation">
+    The system calculates angles between finger joints using vector mathematics:
+    
+    ```python
+    def calculate_angle(a, b, c):
+        ab = np.array([a[0] - b[0], a[1] - b[1]])
+        bc = np.array([c[0] - b[0], c[1] - b[1]])
+        dot_product = np.dot(ab, bc)
+        magnitude_ab = np.linalg.norm(ab)
+        magnitude_bc = np.linalg.norm(bc)
+        angle = np.arccos(dot_product / (magnitude_ab * magnitude_bc)) * (180.0 / np.pi)
+        return angle
+    ```
+  </Step>
+  
+  <Step title="State Classification">
+    Angles are classified into three states:
+    - **High (H)**: angle > 140° - Finger fully extended
+    - **Medium (M)**: 90° < angle ≤ 140° - Finger partially bent
+    - **Low (L)**: angle ≤ 90° - Finger closed/bent
+  </Step>
+  
+  <Step title="Serial Transmission">
+    Finger states are sent to Arduino via serial port (COM12 by default)
+  </Step>
+  
+  <Step title="Servo Control">
+    Arduino receives commands and adjusts servo positions to match hand gestures
+  </Step>
+  
+  <Step title="Temperature Monitoring">
+    Arduino continuously reads TMP36 sensor and sends temperature data back to Python
+  </Step>
+</Steps>
+
+## Safety Features
+
+<Note>
+The system includes temperature-based safety protocols to protect the robotic hand from heat damage.
+</Note>
+
+When the temperature exceeds 30°C:
+
+1. **Visual Alert**: The display flashes red with "HIGH TEMPERATURE!" warning
+2. **Servo Protection**: Arduino closes all fingers to minimize exposure
+3. **Hysteresis**: System only resets when temperature drops below 28°C to prevent oscillation
+
+```python
+# Python side: Temperature monitoring with hysteresis
+if temperature_value > 30.0:
+    high_temperature = True
+elif temperature_value < 28.0:
+    high_temperature = False
+```
+
+```c
+// Arduino side: Emergency response
+if (temperature > TEMPERATURE_THRESHOLD) {
+    set_servo_position(0, 1000);  // Close fingers
+    set_servo_position(1, 1000);
+    USART_send_string("WARNING: High temperature detected! Closing all fingers.\r\n");
+}
+```
+
+## System Architecture
+
+```mermaid
+graph LR
+    A[Webcam] --> B[Python + OpenCV]
+    B --> C[MediaPipe]
+    C --> D[Angle Calculator]
+    D --> E[State Classifier]
+    E --> F[Serial Port]
+    F --> G[Arduino]
+    G --> H[PWM Timer]
+    H --> I[Servo Motors]
+    J[TMP36 Sensor] --> K[ADC]
+    K --> G
+    G --> F
+```
+
+## Demo
+
+<Info>
+Watch the system in action: [Working Video](https://youtu.be/7bhGKp2L6yE)
+</Info>
+
+The video demonstrates:
+- Real-time hand tracking with visual landmarks
+- Synchronized robotic hand movements
+- Temperature monitoring display
+- Safety alert activation

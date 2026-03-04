@@ -1,0 +1,160 @@
+---
+title: Common Issues
+description: Troubleshooting guide for common problems in the OpenCV-Controlled Robotic Hand project
+---
+
+This page covers the most frequently encountered issues and their solutions.
+
+## Hand Detection Issues
+
+<Accordion title="No hand detected in camera feed">
+  **Problem**: The camera feed shows but no hand landmarks are drawn.
+
+  **Solutions**:
+  - Ensure proper lighting conditions. The camera needs adequate light to detect hands.
+  - Position your hand within the camera frame at a reasonable distance (30-60 cm).
+  - Check if MediaPipe is properly initialized (finger_tracking.py:41-42).
+  - Verify that the hand is clearly visible and not obscured.
+  - Try different hand orientations or backgrounds for better contrast.
+
+  **Code Reference**: Hand detection occurs in finger_tracking.py:97-102
+</Accordion>
+
+<Accordion title="Hand landmarks flickering or unstable">
+  **Problem**: Hand detection is inconsistent or landmarks jump around.
+
+  **Solutions**:
+  - Improve lighting conditions to reduce shadows.
+  - Reduce camera motion and hold your hand steadier.
+  - Clean the camera lens.
+  - Close background applications that might be using CPU resources.
+  - Consider adjusting MediaPipe detection confidence parameters.
+</Accordion>
+
+## Servo Movement Issues
+
+<Accordion title="Servos not responding to hand gestures">
+  **Problem**: Hand is detected but servos don't move.
+
+  **Solutions**:
+  - Verify serial communication is working (check console for "Sending states to Arduino" messages).
+  - Confirm Arduino is receiving data (finger_tracking.py:131-135).
+  - Check servo connections to Arduino pins PB1 (OC1A) and PB2 (OC1B) (main.c:59).
+  - Ensure servos have adequate power supply (servos may require external power).
+  - Verify Timer1 PWM initialization (main.c:54-60).
+  - Check if baud rate matches on both sides (9600 baud - finger_tracking.py:34, main.c:8).
+
+  **Code Reference**: Servo control in main.c:62-69, finger state sending in finger_tracking.py:133-135
+</Accordion>
+
+<Accordion title="Servos moving erratically or jittering">
+  **Problem**: Servos move unpredictably or vibrate.
+
+  **Solutions**:
+  - Check power supply stability - servos need consistent voltage.
+  - Verify PWM signal integrity (ICR1 = 39999 for 50Hz - main.c:58).
+  - Ensure serial data format is correct (comma-separated H/M/L values).
+  - Add delays or filtering to reduce rapid state changes.
+  - Check for loose connections or damaged servo wiring.
+</Accordion>
+
+## Temperature Monitoring Issues
+
+<Accordion title="Temperature reading shows N/A or incorrect values">
+  **Problem**: Temperature displays "N/A" or unrealistic values.
+
+  **Solutions**:
+  - Verify TMP36 sensor is connected to ADC0 pin (main.c:11).
+  - Check sensor wiring: pin 1 (Vcc) to 5V, pin 2 (Vout) to ADC0, pin 3 (GND) to ground.
+  - Ensure Arduino is sending data in correct format: "Temperature: XX.XX C" (main.c:106).
+  - Monitor raw ADC values in Arduino output (main.c:94-95).
+  - Verify voltage reference configuration (REFS0 set - main.c:39).
+  - Check if serial parsing is working (finger_tracking.py:63-76).
+
+  **Code Reference**: Temperature reading in main.c:71-76, parsing in finger_tracking.py:63-76
+</Accordion>
+
+<Accordion title="High temperature warning not triggering">
+  **Problem**: Temperature exceeds threshold but warning doesn't appear.
+
+  **Solutions**:
+  - Verify temperature threshold settings:
+    - Arduino threshold: 20.0°C (main.c:12)
+    - Python hysteresis: 30.0°C high, 28.0°C low (finger_tracking.py:73-76)
+  - Check if temperature value is being parsed correctly (finger_tracking.py:68).
+  - Monitor console for "WARNING: High temperature detected!" message (main.c:120).
+  - Ensure the hysteresis logic is working properly to avoid fluctuations.
+
+  **Code Reference**: Temperature checking in finger_tracking.py:73-76, main.c:110-114
+</Accordion>
+
+## Import and Dependency Errors
+
+<Accordion title="ModuleNotFoundError: No module named 'cv2'">
+  **Problem**: Python cannot find OpenCV library.
+
+  **Solution**:
+  ```bash
+  pip install opencv-python
+  ```
+
+  If the error persists:
+  - Verify Python version compatibility (Python 3.7+).
+  - Check if pip is installing to the correct Python environment.
+  - Try: `python -m pip install opencv-python`
+</Accordion>
+
+<Accordion title="ModuleNotFoundError: No module named 'mediapipe'">
+  **Problem**: MediaPipe library is not installed.
+
+  **Solution**:
+  ```bash
+  pip install mediapipe
+  ```
+
+  **Required for**: Hand landmark detection and tracking (finger_tracking.py:2, 41-42)
+</Accordion>
+
+<Accordion title="ModuleNotFoundError: No module named 'serial'">
+  **Problem**: PySerial library is missing.
+
+  **Solution**:
+  ```bash
+  pip install pyserial
+  ```
+
+  **Note**: The package name is `pyserial` but imported as `serial`.
+</Accordion>
+
+<Accordion title="ImportError: numpy.core.multiarray failed to import">
+  **Problem**: NumPy version incompatibility.
+
+  **Solutions**:
+  ```bash
+  pip install --upgrade numpy
+  # or
+  pip uninstall numpy
+  pip install numpy
+  ```
+
+  **Required for**: Angle calculations and array operations (finger_tracking.py:5, 10-20)
+</Accordion>
+
+## Installation of All Dependencies
+
+Install all required dependencies at once:
+
+```bash
+pip install opencv-python mediapipe pyserial numpy
+```
+
+Verify installation:
+
+```python
+import cv2
+import mediapipe
+import serial
+import numpy
+
+print("All modules imported successfully!")
+```

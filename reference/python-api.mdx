@@ -1,0 +1,170 @@
+---
+title: 'Python API Reference'
+description: 'Complete API documentation for Python functions in the finger tracking module'
+---
+
+## Overview
+
+The Python API provides functions for hand gesture detection and finger angle calculation using OpenCV and MediaPipe. These functions process hand landmark data to determine finger positions and states.
+
+## Functions
+
+### calculate_angle()
+
+Calculates the angle between three points in 2D space using vector mathematics.
+
+```python
+def calculate_angle(a, b, c)
+```
+
+<ParamField path="a" type="tuple">
+  First point coordinates as `(x, y)`. Typically represents the finger tip landmark.
+</ParamField>
+
+<ParamField path="b" type="tuple">
+  Middle point coordinates as `(x, y)`. This is the vertex of the angle, typically the middle joint of the finger.
+</ParamField>
+
+<ParamField path="c" type="tuple">
+  Third point coordinates as `(x, y)`. Typically represents the base joint of the finger.
+</ParamField>
+
+#### Returns
+
+`float` - The angle in degrees between vectors AB and BC, calculated using the dot product formula.
+
+#### Implementation Details
+
+- Creates vectors AB and BC from the three input points
+- Calculates dot product and magnitudes of both vectors
+- Uses `np.arccos()` to compute the angle and converts from radians to degrees
+- Formula: `angle = arccos(AB · BC / (|AB| × |BC|)) × (180 / π)`
+
+#### Example Usage
+
+```python
+import numpy as np
+
+# Define three points representing finger joints
+finger_tip = (0.5, 0.3)      # Point A
+middle_joint = (0.5, 0.5)    # Point B (vertex)
+base_joint = (0.5, 0.7)      # Point C
+
+# Calculate the angle at the middle joint
+angle = calculate_angle(finger_tip, middle_joint, base_joint)
+print(f"Finger angle: {angle:.2f} degrees")
+# Output: Finger angle: 180.00 degrees (fully extended)
+```
+
+#### Real-World Usage
+
+```python
+# Extract MediaPipe hand landmarks for index finger
+joint1 = hand_landmarks.landmark[8]   # Finger tip
+joint2 = hand_landmarks.landmark[7]   # Middle joint
+joint3 = hand_landmarks.landmark[6]   # Base joint
+
+# Convert to 2D coordinates
+a = (joint1.x, joint1.y)
+b = (joint2.x, joint2.y)
+c = (joint3.x, joint3.y)
+
+# Calculate angle
+angle = calculate_angle(a, b, c)
+```
+
+---
+
+### classify_angle()
+
+Classifies a finger angle into one of three states: High (open), Medium (half-open), or Low (closed).
+
+```python
+def classify_angle(angle)
+```
+
+<ParamField path="angle" type="float">
+  The angle in degrees to classify, typically output from `calculate_angle()`.
+</ParamField>
+
+#### Returns
+
+`str` - A single character representing the finger state:
+- `'H'` - High: Angle > 140° (fully open finger)
+- `'M'` - Medium: 90° < Angle ≤ 140° (half open finger)
+- `'L'` - Low: Angle ≤ 90° (closed/bent finger)
+
+#### Classification Thresholds
+
+| State | Angle Range | Description |
+|-------|-------------|-------------|
+| H (High) | > 140° | Finger is fully extended/open |
+| M (Medium) | 90° - 140° | Finger is partially bent |
+| L (Low) | ≤ 90° | Finger is fully bent/closed |
+
+#### Example Usage
+
+```python
+# Classify various finger angles
+angle1 = 160.0
+state1 = classify_angle(angle1)
+print(f"{angle1}° is classified as: {state1}")
+# Output: 160.0° is classified as: H
+
+angle2 = 110.0
+state2 = classify_angle(angle2)
+print(f"{angle2}° is classified as: {state2}")
+# Output: 110.0° is classified as: M
+
+angle3 = 65.0
+state3 = classify_angle(angle3)
+print(f"{angle3}° is classified as: {state3}")
+# Output: 65.0° is classified as: L
+```
+
+#### Integration Example
+
+```python
+# Process all four fingers
+fingers = {
+    'index': [8, 7, 6],
+    'middle': [12, 11, 10],
+    'ring': [16, 15, 14],
+    'little': [20, 19, 18]
+}
+
+finger_states = []
+for finger, joints in fingers.items():
+    # Get landmark positions
+    joint1 = hand_landmarks.landmark[joints[0]]
+    joint2 = hand_landmarks.landmark[joints[1]]
+    joint3 = hand_landmarks.landmark[joints[2]]
+    
+    # Calculate angle
+    a = (joint1.x, joint1.y)
+    b = (joint2.x, joint2.y)
+    c = (joint3.x, joint3.y)
+    angle = calculate_angle(a, b, c)
+    
+    # Classify and store state
+    state = classify_angle(angle)
+    finger_states.append(state)
+
+# Send to Arduino: e.g., ['H', 'M', 'L', 'H']
+states_string = ",".join(finger_states)  # "H,M,L,H"
+arduino.write(f"{states_string}\n".encode())
+```
+
+## Dependencies
+
+These functions require the following Python packages:
+
+- `numpy` - For vector mathematics and angle calculations
+- `mediapipe` - For hand landmark detection
+- `opencv-python` (cv2) - For video capture and display
+- `pyserial` - For serial communication with microcontroller
+
+## See Also
+
+- [Microcontroller API](/reference/microcontroller-api) - C functions for receiving and processing finger states
+- [Configuration](/reference/configuration) - Serial communication and threshold settings

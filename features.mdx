@@ -1,0 +1,373 @@
+---
+title: Features
+description: Comprehensive list of features in the OpenCV-Controlled Robotic Hand system, including hand tracking, gesture recognition, servo control, and temperature monitoring
+---
+
+## Core Features
+
+### Real-Time Hand Tracking
+
+The system provides accurate, low-latency hand tracking using MediaPipe's machine learning models.
+
+<CardGroup cols={2}>
+  <Card title="21-Point Hand Landmarks" icon="hand-point-up">
+    Tracks all major hand joints including fingertips, knuckles, and palm
+  </Card>
+  <Card title="Visual Feedback" icon="eye">
+    Displays hand skeleton overlay on live video feed
+  </Card>
+</CardGroup>
+
+**Technical Implementation:**
+
+```python
+# Initialize MediaPipe hand tracking
+mp_hands = mp.solutions.hands
+hands = mp_hands.Hands()
+mp_drawing = mp.solutions.drawing_utils
+
+# Process frame and get landmarks
+rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+results = hands.process(rgb_frame)
+
+# Draw landmarks on frame
+if results.multi_hand_landmarks:
+    for hand_landmarks in results.multi_hand_landmarks:
+        mp_drawing.draw_landmarks(frame, hand_landmarks, mp_hands.HAND_CONNECTIONS)
+```
+
+<Info>
+The system automatically flips the video feed horizontally for intuitive mirror-like interaction.
+</Info>
+
+---
+
+### Intelligent Finger State Classification
+
+The system analyzes finger positions and classifies them into three distinct states based on joint angles.
+
+#### Tracked Fingers
+
+The system monitors four fingers (excluding thumb):
+
+| Finger | MediaPipe Landmarks | Joints Tracked |
+|--------|---------------------|----------------|
+| Index | 8, 7, 6 | Tip, Middle Joint, Base |
+| Middle | 12, 11, 10 | Tip, Middle Joint, Base |
+| Ring | 16, 15, 14 | Tip, Middle Joint, Base |
+| Little | 20, 19, 18 | Tip, Middle Joint, Base |
+
+#### State Classification Algorithm
+
+Each finger is classified into one of three states:
+
+<CodeGroup>
+```python Angle Classification
+def classify_angle(angle):
+    if angle > 140:  # Fully open
+        return 'H'  # High
+    elif angle > 90:  # Half open
+        return 'M'  # Medium
+    else:  # Closed
+        return 'L'  # Low
+```
+
+```python Angle Calculation
+def calculate_angle(a, b, c):
+    # Vector AB (from middle joint to tip)
+    ab = np.array([a[0] - b[0], a[1] - b[1]])
+    # Vector BC (from base to middle joint)
+    bc = np.array([c[0] - b[0], c[1] - b[1]])
+    
+    # Dot product and magnitudes
+    dot_product = np.dot(ab, bc)
+    magnitude_ab = np.linalg.norm(ab)
+    magnitude_bc = np.linalg.norm(bc)
+    
+    # Calculate angle in degrees
+    angle = np.arccos(dot_product / (magnitude_ab * magnitude_bc)) * (180.0 / np.pi)
+    return angle
+```
+</CodeGroup>
+
+**State Meanings:**
+
+- **H (High)**: angle > 140° - Finger fully extended/open
+- **M (Medium)**: 90° < angle ≤ 140° - Finger partially bent
+- **L (Low)**: angle ≤ 90° - Finger closed/fully bent
+
+---
+
+### Serial Communication System
+
+Bidirectional UART communication enables coordination between Python and Arduino.
+
+<Tabs>
+  <Tab title="Python to Arduino">
+    **Sends finger state commands**
+    
+    ```python
+    # Format: Index,Middle,Ring,Little
+    states_string = ",".join(finger_states)
+    arduino.write(f"{states_string}\n".encode())
+    
+    # Example output: "H,M,L,H\n"
+    ```
+    
+    <Note>
+    Commands are sent every frame (approximately 30 times per second) with the latest finger states.
+    </Note>
+  </Tab>
+  
+  <Tab title="Arduino to Python">
+    **Sends temperature readings and alerts**
+    
+    ```c
+    // Send formatted temperature data
+    snprintf(buffer, sizeof(buffer), "Temperature: %d.%02d C\r\n", temp_int, abs(temp_frac));
+    USART_send_string(buffer);
+    
+    // Send warning if needed
+    if (highTemperature) {
+        USART_send_string("WARNING: High temperature detected! Closing all fingers.\r\n");
+    }
+    ```
+    
+    ```python
+    # Python receives and parses data
+    if arduino.in_waiting > 0:
+        arduino_data = arduino.readline().decode('utf-8').strip()
+        if arduino_data.startswith("Temperature:"):
+            temperature = arduino_data.split(":")[1].strip()
+    ```
+  </Tab>
+</Tabs>
+
+**Connection Settings:**
+- Baud Rate: 9600
+- Data Bits: 8
+- Stop Bits: 1
+- Parity: None
+- Default Port: COM12 (configurable in `finger_tracking.py:34`)
+
+---
+
+### PWM-Based Servo Control
+
+The Arduino uses Timer1 in Fast PWM mode to generate precise servo control signals.
+
+#### Timer Configuration
+
+```c
+void Timer1_init() {
+    // Configure Timer1 for Fast PWM mode
+    TCCR1A = (1 << WGM11) | (1 << COM1A1) | (1 << COM1B1); // Fast PWM, non-inverting
+    TCCR1B = (1 << WGM13) | (1 << WGM12) | (1 << CS11);    // Prescaler 8
+    ICR1 = 39999;  // Set TOP for 50Hz PWM (16MHz / (8 * 50Hz) - 1)
+    DDRB |= (1 << PB1) | (1 << PB2);  // Set PB1 (OC1A) and PB2 (OC1B) as output
+}
+```
+
+**PWM Specifications:**
+- Frequency: 50 Hz (standard for hobby servos)
+- Resolution: 16-bit timer
+- Prescaler: 8
+- Output Pins: PB1 (OC1A) and PB2 (OC1B)
+
+#### Servo Position Control
+
+```c
+void set_servo_position(uint8_t channel, uint16_t position) {
+    if (channel == 0) {
+        OCR1A = position;  // Set PWM for Channel 0 (Index finger)
+    } else if (channel == 1) {
+        OCR1B = position;  // Set PWM for Channel 1 (Middle finger)
+    }
+}
+```
+
+<Info>
+The current implementation supports 2 servos on Timer1. Additional servos would require Timer3 or Timer4.
+</Info>
+
+---
+
+### Temperature Monitoring & Safety
+
+Continuous temperature monitoring protects the robotic hand from heat damage.
+
+#### Hardware Setup
+
+- **Sensor**: TMP36 analog temperature sensor
+- **Connection**: ADC0 pin on Arduino
+- **Voltage Reference**: AVcc (5V)
+- **Resolution**: 10-bit ADC (0-1023)
+
+#### Temperature Reading Process
+
+<Steps>
+  <Step title="ADC Conversion">
+    Arduino reads analog value from TMP36 sensor
+    
+    ```c
+    uint16_t ADC_read(uint8_t channel) {
+        ADMUX = (ADMUX & 0xF0) | (channel & 0x0F);
+        ADCSRA |= (1 << ADSC);  // Start conversion
+        while (ADCSRA & (1 << ADSC));  // Wait for completion
+        return ADC;
+    }
+    ```
+  </Step>
+  
+  <Step title="Voltage Calculation">
+    Convert ADC value to voltage
+    
+    ```c
+    float voltage = analog_value * (5.0 / 1023.0);
+    ```
+  </Step>
+  
+  <Step title="Temperature Conversion">
+    Convert voltage to Celsius using TMP36 formula
+    
+    ```c
+    float temperature = (voltage - 0.5) * 100.0;
+    ```
+  </Step>
+  
+  <Step title="Serial Transmission">
+    Format and send temperature data
+    
+    ```c
+    int temp_int = (int)temperature;
+    int temp_frac = (int)((temperature - temp_int) * 100);
+    snprintf(buffer, sizeof(buffer), "Temperature: %d.%02d C\r\n", temp_int, abs(temp_frac));
+    USART_send_string(buffer);
+    ```
+  </Step>
+</Steps>
+
+#### Safety Thresholds
+
+| Threshold | Value | Action |
+|-----------|-------|--------|
+| High Temperature | > 30°C | Activate safety mode |
+| Low Temperature | < 28°C | Deactivate safety mode |
+| Arduino Threshold | > 20°C | Close all fingers |
+
+<Note>
+The 2°C hysteresis gap (28-30°C) prevents rapid toggling between safe and unsafe states.
+</Note>
+
+---
+
+### Visual Warning System
+
+When high temperature is detected, the system provides immediate visual feedback.
+
+```python
+if high_temperature:
+    # Flash the screen red with warning text
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    frame[:, :] = (0, 0, 255)  # Set all pixels to red (BGR format)
+    cv2.putText(frame, "HIGH TEMPERATURE!", (50, 200), 
+                cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 5, cv2.LINE_AA)
+    cv2.putText(frame, "Robot's material can't handle", (50, 300), 
+                cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 0), 3, cv2.LINE_AA)
+```
+
+**Visual Elements:**
+- Full-screen red background
+- Large "HIGH TEMPERATURE!" text
+- Warning message about material limitations
+- Replaces normal camera feed until temperature drops
+
+---
+
+### On-Screen Temperature Display
+
+During normal operation, current temperature is displayed on the video feed.
+
+```python
+if not high_temperature:
+    cv2.putText(frame, f"Temperature: {temperature} C", (10, 50), 
+                cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2, cv2.LINE_AA)
+```
+
+<CardGroup cols={2}>
+  <Card title="Real-Time Updates" icon="clock">
+    Temperature display updates continuously as new readings arrive
+  </Card>
+  <Card title="Green Text" icon="circle-check">
+    Uses green color (0, 255, 0) to indicate normal operation
+  </Card>
+</CardGroup>
+
+---
+
+## Additional Features
+
+### Robust Error Handling
+
+The system includes comprehensive error handling for reliable operation.
+
+```python
+# Serial port initialization with error handling
+try:
+    arduino = serial.Serial('COM12', 9600, timeout=1)
+    time.sleep(2)  # Wait for Arduino to initialize
+except Exception as e:
+    print(f"Error opening serial port: {e}")
+    exit()
+
+# Safe data reading with exception catching
+try:
+    arduino_data = arduino.readline().decode('utf-8').strip()
+    temperature_value = float(temperature.split()[0])
+except Exception as e:
+    print(f"Error reading from serial: {e}")
+```
+
+### Clean Resource Management
+
+Proper cleanup ensures no resource leaks:
+
+```python
+# Release resources on exit
+cap.release()
+cv2.destroyAllWindows()
+arduino.close()
+```
+
+### Keyboard Control
+
+Press `q` at any time to gracefully exit the application:
+
+```python
+if cv2.waitKey(1) & 0xFF == ord('q'):
+    break
+```
+
+---
+
+## Technical Specifications
+
+<CardGroup cols={3}>
+  <Card title="Video Processing" icon="video">
+    - Resolution: 640x480
+    - Frame Rate: ~30 FPS
+    - Format: BGR color space
+  </Card>
+  
+  <Card title="Microcontroller" icon="microchip">
+    - Clock: 16 MHz
+    - ADC: 10-bit resolution
+    - PWM: 16-bit Timer1
+  </Card>
+  
+  <Card title="Communication" icon="network-wired">
+    - Protocol: UART
+    - Baud Rate: 9600
+    - Format: 8N1
+  </Card>
+</CardGroup>

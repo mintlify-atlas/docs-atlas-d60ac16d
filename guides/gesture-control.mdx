@@ -1,0 +1,315 @@
+---
+title: Gesture Control System
+description: Understand how gesture control works from angle calculation to Arduino communication
+---
+
+## Overview
+
+The gesture control system tracks your hand using MediaPipe, calculates finger angles, classifies them into states, and sends commands to the Arduino-controlled robotic hand.
+
+## System Architecture
+
+The gesture control pipeline consists of four main stages:
+
+<Steps>
+  <Step title="Hand Detection">
+    MediaPipe detects hand landmarks in real-time from webcam feed
+  </Step>
+  
+  <Step title="Angle Calculation">
+    Calculate angles between finger joints using vector mathematics
+  </Step>
+  
+  <Step title="State Classification">
+    Classify angles into High (H), Medium (M), or Low (L) states
+  </Step>
+  
+  <Step title="Arduino Communication">
+    Send finger states via serial to control servos
+  </Step>
+</Steps>
+
+## Hand Landmark Detection
+
+MediaPipe provides 21 hand landmarks. The system uses specific landmarks for each finger:
+
+<CodeGroup>
+```python finger_tracking.py
+# Extract finger joints for each finger
+fingers = {
+    'index': [8, 7, 6],  # Tip, middle joint, base joint
+    'middle': [12, 11, 10],
+    'ring': [16, 15, 14],
+    'little': [20, 19, 18]
+}
+```
+</CodeGroup>
+
+<Info>
+Each finger is tracked using three landmarks:
+- **Tip**: The fingertip position
+- **Middle joint**: The middle knuckle (PIP joint)
+- **Base joint**: The base knuckle (MCP joint)
+</Info>
+
+## Angle Calculation
+
+Angles are calculated using vector mathematics between three joint points:
+
+<CodeGroup>
+```python finger_tracking.py
+def calculate_angle(a, b, c):
+    # Vector AB
+    ab = np.array([a[0] - b[0], a[1] - b[1]])
+    # Vector BC
+    bc = np.array([c[0] - b[0], c[1] - b[1]])
+    
+    # Dot product and magnitudes
+    dot_product = np.dot(ab, bc)
+    magnitude_ab = np.linalg.norm(ab)
+    magnitude_bc = np.linalg.norm(bc)
+    
+    # Calculate the angle in degrees
+    angle = np.arccos(dot_product / (magnitude_ab * magnitude_bc)) * (180.0 / np.pi)
+    return angle
+```
+</CodeGroup>
+
+### Mathematical Formula
+
+The angle θ is calculated using the dot product formula:
+
+```
+cos(θ) = (AB · BC) / (|AB| × |BC|)
+θ = arccos(cos(θ)) × (180/π)
+```
+
+Where:
+- **AB**: Vector from tip to middle joint
+- **BC**: Vector from middle joint to base joint
+- **·**: Dot product operation
+- **| |**: Vector magnitude (length)
+
+<Note>
+The result is converted from radians to degrees for easier interpretation.
+</Note>
+
+## State Classification
+
+Each calculated angle is classified into one of three states:
+
+<CodeGroup>
+```python finger_tracking.py
+def classify_angle(angle):
+    if angle > 140:  # Fully open
+        return 'H'
+    elif angle > 90:  # Half open
+        return 'M'
+    else:  # Closed
+        return 'L'
+```
+</CodeGroup>
+
+### Classification Logic
+
+<CardGroup cols={3}>
+  <Card title="High (H)" icon="hand">
+    **Angle > 140°**
+    
+    Finger is fully extended/open
+  </Card>
+  
+  <Card title="Medium (M)" icon="hand-back-fist">
+    **90° < Angle ≤ 140°**
+    
+    Finger is partially bent
+  </Card>
+  
+  <Card title="Low (L)" icon="hand-fist">
+    **Angle ≤ 90°**
+    
+    Finger is closed/bent
+  </Card>
+</CardGroup>
+
+## Processing Loop
+
+The main loop processes each frame and all fingers:
+
+<CodeGroup>
+```python finger_tracking.py
+if results.multi_hand_landmarks:
+    for hand_landmarks in results.multi_hand_landmarks:
+        # Draw hand landmarks on the frame
+        mp_drawing.draw_landmarks(frame, hand_landmarks, mp_hands.HAND_CONNECTIONS)
+        
+        finger_states = []
+        for finger, joints in fingers.items():
+            # Get the 3 points of each finger
+            joint1 = hand_landmarks.landmark[joints[0]]  # Finger tip
+            joint2 = hand_landmarks.landmark[joints[1]]  # Middle joint
+            joint3 = hand_landmarks.landmark[joints[2]]  # Base joint
+            
+            # Calculate the angles between the joints
+            a = (joint1.x, joint1.y)
+            b = (joint2.x, joint2.y)
+            c = (joint3.x, joint3.y)
+            
+            angle = calculate_angle(a, b, c)
+            
+            # Classify the angle as 'H', 'M', or 'L'
+            state = classify_angle(angle)
+            finger_states.append(state)
+```
+</CodeGroup>
+
+### Processing Steps
+
+<Steps>
+  <Step title="Extract landmarks">
+    Get x,y coordinates for tip, middle, and base joints
+  </Step>
+  
+  <Step title="Calculate angle">
+    Use vector math to compute angle between joints
+  </Step>
+  
+  <Step title="Classify state">
+    Apply threshold logic to determine H/M/L state
+  </Step>
+  
+  <Step title="Collect states">
+    Build array of states for all four fingers
+  </Step>
+</Steps>
+
+## Sending States to Arduino
+
+Finger states are sent to the Arduino via serial communication:
+
+<CodeGroup>
+```python finger_tracking.py
+# Print the data being sent to Arduino
+print("Sending states to Arduino:", finger_states)
+
+# Send the states to Arduino (H, M, L for each finger)
+states_string = ",".join(finger_states)  # Create a comma-separated string of states
+arduino.write(f"{states_string}\n".encode())
+```
+</CodeGroup>
+
+### Serial Communication Format
+
+<Info>
+**Message format**: `H,M,L,H\n`
+
+- **Delimiter**: Comma (`,`)
+- **Terminator**: Newline (`\n`)
+- **Order**: Index, Middle, Ring, Little
+- **Example**: `H,H,M,L` = Index/Middle open, Ring half, Little closed
+</Info>
+
+### Serial Port Setup
+
+<CodeGroup>
+```python finger_tracking.py
+# Setup serial communication to Arduino
+try:
+    arduino = serial.Serial('COM12', 9600, timeout=1)
+    time.sleep(2)  # Wait for Arduino to initialize
+except Exception as e:
+    print(f"Error opening serial port: {e}")
+    exit()
+```
+</CodeGroup>
+
+<Warning>
+**Important**: Change `'COM12'` to your Arduino's actual serial port (e.g., `/dev/ttyUSB0` on Linux, `COM3` on Windows).
+</Warning>
+
+### Baud Rate Configuration
+
+Both Python and Arduino must use the same baud rate:
+
+<CodeGroup>
+```c main.c
+#define BAUD 9600
+#define BAUD_PRESCALE (((F_CPU / (BAUD * 16UL))) - 1)
+```
+</CodeGroup>
+
+<Check>
+The system uses 9600 baud rate for reliable communication between Python and Arduino.
+</Check>
+
+## High Temperature Safety Override
+
+When high temperature is detected, gesture control is disabled:
+
+<CodeGroup>
+```python finger_tracking.py
+if high_temperature:
+    # Flash the screen red with warning text
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    frame[:, :] = (0, 0, 255)  # Set all pixels to red
+    cv2.putText(frame, "HIGH TEMPERATURE!", (50, 200), 
+                cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 5, cv2.LINE_AA)
+    cv2.putText(frame, "Robot's material can't handle", (50, 300), 
+                cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 0), 3, cv2.LINE_AA)
+else:
+    # Normal operation: Flip the frame horizontally
+    frame = cv2.flip(frame, 1)
+```
+</CodeGroup>
+
+<Note>
+See the [Temperature Monitoring](/guides/temperature-monitoring) guide for details on the safety system.
+</Note>
+
+## Performance Considerations
+
+<AccordionGroup>
+  <Accordion title="Frame Rate">
+    The system processes frames as fast as the webcam provides them. MediaPipe is optimized for real-time performance, typically achieving 30+ FPS.
+  </Accordion>
+  
+  <Accordion title="Latency">
+    Total latency from hand movement to servo response:
+    - Frame capture: ~33ms (30 FPS)
+    - MediaPipe processing: ~10-20ms
+    - Serial transmission: ~5ms
+    - Arduino processing: less than 1ms
+    - Total: ~50-60ms
+  </Accordion>
+  
+  <Accordion title="Serial Buffer">
+    Serial communication is non-blocking with a 1-second timeout to prevent blocking the main loop.
+  </Accordion>
+</AccordionGroup>
+
+## Debugging Tips
+
+<Steps>
+  <Step title="Enable debug output">
+    The code prints finger states to console:
+    ```python
+    print("Sending states to Arduino:", finger_states)
+    ```
+  </Step>
+  
+  <Step title="Visualize landmarks">
+    Hand landmarks are drawn on the video feed for visual feedback
+  </Step>
+  
+  <Step title="Monitor serial data">
+    Use Arduino Serial Monitor to verify commands are received correctly
+  </Step>
+  
+  <Step title="Check temperature readings">
+    Temperature is displayed on screen during normal operation
+  </Step>
+</Steps>
+
+<Check>
+Proper gesture control requires accurate calibration, reliable serial communication, and real-time processing performance.
+</Check>

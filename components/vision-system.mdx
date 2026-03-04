@@ -1,0 +1,126 @@
+---
+title: "Vision System"
+description: "OpenCV and MediaPipe setup for camera capture and image processing"
+icon: "camera"
+---
+
+## Overview
+
+The vision system uses OpenCV for camera capture and MediaPipe for hand detection. It handles real-time video processing, RGB color space conversion, and visual feedback display.
+
+## Camera Capture
+
+The system initializes a webcam capture using OpenCV's `VideoCapture` API:
+
+```python
+# Open the webcam
+cap = cv2.VideoCapture(0)
+
+while cap.isOpened():
+    ret, frame = cap.read()
+    if not ret:
+        break
+```
+
+The camera runs in a continuous loop, capturing frames at the default resolution and frame rate.
+
+## RGB Conversion
+
+MediaPipe requires RGB input, so each frame is converted from OpenCV's default BGR format:
+
+```python
+# Flip the frame horizontally
+frame = cv2.flip(frame, 1)
+
+# Convert the image to RGB
+rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+
+# Get hand landmarks
+results = hands.process(rgb_frame)
+```
+
+<Note>
+The frame is flipped horizontally to create a mirror effect, making the interaction more intuitive for users.
+</Note>
+
+## Visual Feedback
+
+The system provides two types of visual feedback:
+
+### Normal Operation
+
+During normal operation, the system displays:
+- Hand landmarks and connections overlaid on the video
+- Real-time temperature readings from the Arduino
+
+```python
+if results.multi_hand_landmarks:
+    for hand_landmarks in results.multi_hand_landmarks:
+        # Draw hand landmarks on the frame
+        mp_drawing.draw_landmarks(frame, hand_landmarks, mp_hands.HAND_CONNECTIONS)
+
+# Display the temperature on the screen
+if not high_temperature:
+    cv2.putText(frame, f"Temperature: {temperature} C", (10, 50), 
+                cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2, cv2.LINE_AA)
+```
+
+### High Temperature Warning
+
+When temperature exceeds the threshold, the system displays a full-screen warning:
+
+```python
+if high_temperature:
+    # Flash the screen red with warning text
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    frame[:, :] = (0, 0, 255)  # Set all pixels to red
+    cv2.putText(frame, "HIGH TEMPERATURE!", (50, 200), 
+                cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 5, cv2.LINE_AA)
+    cv2.putText(frame, "Robot's material can't handle", (50, 300), 
+                cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 0), 3, cv2.LINE_AA)
+```
+
+## Dependencies
+
+The vision system requires the following libraries:
+
+<CodeGroup>
+```python finger_tracking.py
+import cv2
+import mediapipe as mp
+import numpy as np
+```
+</CodeGroup>
+
+<Accordion title="Library Versions">
+- **OpenCV (cv2)**: For video capture and image processing
+- **MediaPipe**: For hand landmark detection
+- **NumPy**: For mathematical operations on image arrays
+</Accordion>
+
+## Display Window
+
+The processed frame is displayed in a named window:
+
+```python
+# Display the frame
+cv2.imshow('Finger State Tracking', frame)
+
+# Exit if 'q' is pressed
+if cv2.waitKey(1) & 0xFF == ord('q'):
+    break
+```
+
+## Cleanup
+
+Proper resource cleanup ensures the camera is released:
+
+```python
+# Release the webcam and close the window
+cap.release()
+cv2.destroyAllWindows()
+```
+
+<Info>
+The vision system operates at approximately 30 FPS on most modern systems, providing smooth real-time feedback.
+</Info>

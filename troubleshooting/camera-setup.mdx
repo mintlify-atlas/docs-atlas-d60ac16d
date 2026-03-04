@@ -1,0 +1,438 @@
+---
+title: Camera Setup Issues
+description: Troubleshooting camera detection, frame capture, and MediaPipe initialization problems
+---
+
+Camera-related issues can prevent the entire hand tracking system from working. This guide covers camera setup and troubleshooting.
+
+## Camera Detection Issues
+
+<Accordion title="Camera not found - cv2.VideoCapture(0) fails">
+  **Problem**: OpenCV cannot access the camera.
+
+  **Code Reference**: finger_tracking.py:46
+  ```python
+  cap = cv2.VideoCapture(0)
+  ```
+
+  **Solutions**:
+
+  1. **Try different camera indices**:
+     ```python
+     # Try camera 0, 1, 2, etc.
+     cap = cv2.VideoCapture(1)  # Or 2, 3...
+     ```
+
+  2. **List available cameras** (Windows):
+     ```python
+     import cv2
+     for i in range(10):
+         cap = cv2.VideoCapture(i)
+         if cap.isOpened():
+             print(f"Camera {i} is available")
+             cap.release()
+     ```
+
+  3. **Check camera permissions**:
+     - **Windows**: Settings → Privacy → Camera → Allow apps to access camera
+     - **macOS**: System Preferences → Security & Privacy → Camera
+     - **Linux**: Check `/dev/video*` permissions
+
+  4. **Close other applications** using the camera (Zoom, Skype, etc.).
+
+  5. **Verify camera is connected** and recognized by the operating system.
+</Accordion>
+
+<Accordion title="External USB camera not detected">
+  **Problem**: Built-in camera works but USB camera doesn't.
+
+  **Solutions**:
+
+  1. **USB cameras typically use higher indices**:
+     ```python
+     cap = cv2.VideoCapture(1)  # Usually 1 or 2 for USB cameras
+     ```
+
+  2. **Try different USB ports** - USB 3.0 vs 2.0 can matter.
+
+  3. **Check USB camera drivers** are installed.
+
+  4. **Test camera with native applications** first (Camera app on Windows, Photo Booth on macOS).
+
+  5. **Power cycling**: Unplug and reconnect the USB camera.
+
+  6. **Use DirectShow backend** (Windows):
+     ```python
+     cap = cv2.VideoCapture(1, cv2.CAP_DSHOW)
+     ```
+</Accordion>
+
+<Accordion title="Multiple cameras - selecting the wrong one">
+  **Problem**: System has multiple cameras and wrong one is selected.
+
+  **Solutions**:
+
+  1. **Enumerate all cameras** and test each:
+     ```python
+     import cv2
+     
+     for i in range(5):
+         cap = cv2.VideoCapture(i)
+         if cap.isOpened():
+             ret, frame = cap.read()
+             if ret:
+                 print(f"Camera {i}: {frame.shape}")
+                 cv2.imshow(f'Camera {i}', frame)
+                 cv2.waitKey(1000)
+             cap.release()
+     cv2.destroyAllWindows()
+     ```
+
+  2. **Update the index in code** (finger_tracking.py:46):
+     ```python
+     cap = cv2.VideoCapture(2)  # Use the correct index
+     ```
+
+  3. **Disable unused cameras** in Device Manager (Windows) or system settings.
+</Accordion>
+
+## Frame Capture Failures
+
+<Accordion title="Frame read failures - ret is False">
+  **Problem**: Camera opens but `cap.read()` returns False.
+
+  **Code Reference**: finger_tracking.py:52-54
+  ```python
+  ret, frame = cap.read()
+  if not ret:
+      break  # This exits the program
+  ```
+
+  **Solutions**:
+
+  1. **Verify camera is opened**:
+     ```python
+     if not cap.isOpened():
+         print("Error: Could not open camera")
+         exit()
+     ```
+
+  2. **Add delay after opening camera**:
+     ```python
+     cap = cv2.VideoCapture(0)
+     time.sleep(1)  # Give camera time to initialize
+     ```
+
+  3. **Check camera format support**:
+     ```python
+     cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc('M','J','P','G'))
+     ```
+
+  4. **Reduce resolution if camera struggles**:
+     ```python
+     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+     ```
+
+  5. **Test camera independently** before running full application.
+</Accordion>
+
+<Accordion title="Black frames or corrupted video">
+  **Problem**: Frames are captured but appear black or corrupted.
+
+  **Solutions**:
+
+  1. **Check camera lens cover** is removed.
+
+  2. **Verify frame is not empty**:
+     ```python
+     if frame is None or frame.size == 0:
+         print("Warning: Empty frame")
+         continue
+     ```
+
+  3. **Test camera exposure settings**:
+     ```python
+     cap.set(cv2.CAP_PROP_EXPOSURE, -6)  # Adjust as needed
+     cap.set(cv2.CAP_PROP_BRIGHTNESS, 0.5)
+     ```
+
+  4. **Check frame dimensions**:
+     ```python
+     ret, frame = cap.read()
+     if ret:
+         print(f"Frame shape: {frame.shape}")
+     ```
+
+  5. **Update OpenCV**:
+     ```bash
+     pip install --upgrade opencv-python
+     ```
+</Accordion>
+
+<Accordion title="Low frame rate or laggy video">
+  **Problem**: Video feed is choppy or has low FPS.
+
+  **Solutions**:
+
+  1. **Reduce frame processing load**:
+     - Lower resolution
+     - Skip frames if needed
+     - Optimize MediaPipe settings
+
+  2. **Set explicit FPS**:
+     ```python
+     cap.set(cv2.CAP_PROP_FPS, 30)
+     ```
+
+  3. **Check CPU usage** - close background applications.
+
+  4. **Use hardware acceleration** if available.
+
+  5. **Reduce window size** for display:
+     ```python
+     cv2.namedWindow('Finger State Tracking', cv2.WINDOW_NORMAL)
+     cv2.resizeWindow('Finger State Tracking', 640, 480)
+     ```
+</Accordion>
+
+## MediaPipe Initialization Issues
+
+<Accordion title="MediaPipe initialization errors">
+  **Problem**: MediaPipe fails to initialize.
+
+  **Code Reference**: finger_tracking.py:40-43
+  ```python
+  mp_hands = mp.solutions.hands
+  hands = mp_hands.Hands()
+  mp_drawing = mp.solutions.drawing_utils
+  ```
+
+  **Solutions**:
+
+  1. **Verify MediaPipe is installed**:
+     ```bash
+     pip install mediapipe
+     ```
+
+  2. **Check MediaPipe version compatibility**:
+     ```bash
+     pip show mediapipe
+     ```
+
+  3. **Reinstall if corrupted**:
+     ```bash
+     pip uninstall mediapipe
+     pip install mediapipe
+     ```
+
+  4. **Check Python version** - MediaPipe requires Python 3.7+.
+
+  5. **Try explicit parameters**:
+     ```python
+     hands = mp_hands.Hands(
+         static_image_mode=False,
+         max_num_hands=1,
+         min_detection_confidence=0.5,
+         min_tracking_confidence=0.5
+     )
+     ```
+</Accordion>
+
+<Accordion title="No hand landmarks detected by MediaPipe">
+  **Problem**: MediaPipe processes frames but doesn't detect hands.
+
+  **Code Reference**: finger_tracking.py:94-97
+  ```python
+  rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+  results = hands.process(rgb_frame)
+  ```
+
+  **Solutions**:
+
+  1. **Improve lighting conditions**:
+     - Use bright, even lighting
+     - Avoid backlighting
+     - Reduce shadows
+
+  2. **Adjust detection confidence**:
+     ```python
+     hands = mp_hands.Hands(
+         min_detection_confidence=0.3,  # Lower threshold (0.5 default)
+         min_tracking_confidence=0.3
+     )
+     ```
+
+  3. **Verify frame orientation**:
+     - Frame is flipped horizontally (finger_tracking.py:91)
+     - RGB conversion is correct (finger_tracking.py:94)
+
+  4. **Check hand positioning**:
+     - Hand should be clearly visible
+     - Fingers spread apart for better detection
+     - Distance: 30-60 cm from camera
+
+  5. **Test with simple background** - complex backgrounds can interfere.
+</Accordion>
+
+<Accordion title="MediaPipe landmarks incorrect or jumpy">
+  **Problem**: Hand landmarks are detected but positions are inaccurate.
+
+  **Solutions**:
+
+  1. **Increase tracking confidence**:
+     ```python
+     hands = mp_hands.Hands(
+         min_detection_confidence=0.7,
+         min_tracking_confidence=0.7
+     )
+     ```
+
+  2. **Stabilize camera** - reduce camera shake.
+
+  3. **Improve lighting uniformity**.
+
+  4. **Use static image mode for testing**:
+     ```python
+     hands = mp_hands.Hands(static_image_mode=True)
+     ```
+
+  5. **Add smoothing/filtering** to landmark coordinates.
+</Accordion>
+
+## Lighting and Environment Issues
+
+<Accordion title="Poor hand detection in low light">
+  **Problem**: Hands not detected in dim environments.
+
+  **Solutions**:
+
+  1. **Increase ambient lighting** - add desk lamp or overhead light.
+
+  2. **Adjust camera exposure**:
+     ```python
+     cap.set(cv2.CAP_PROP_EXPOSURE, -4)  # Increase if too dark
+     cap.set(cv2.CAP_PROP_BRIGHTNESS, 0.6)
+     ```
+
+  3. **Use auto-exposure**:
+     ```python
+     cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 3)  # Enable auto-exposure
+     ```
+
+  4. **Enhance frame brightness** in software:
+     ```python
+     frame = cv2.convertScaleAbs(frame, alpha=1.5, beta=30)
+     ```
+</Accordion>
+
+<Accordion title="Reflections or glare interfering with detection">
+  **Problem**: Shiny surfaces or reflections confuse MediaPipe.
+
+  **Solutions**:
+
+  1. **Adjust lighting angle** to reduce reflections.
+  2. **Use matte background** instead of glossy surfaces.
+  3. **Reposition camera** to avoid direct light sources.
+  4. **Adjust camera gain and exposure** to reduce overexposure.
+</Accordion>
+
+<Accordion title="Skin tone detection issues">
+  **Problem**: MediaPipe struggles with certain skin tones.
+
+  **Solutions**:
+
+  1. **Optimize lighting** - ensure even illumination.
+  2. **Adjust camera white balance**:
+     ```python
+     cap.set(cv2.CAP_PROP_AUTO_WB, 1)  # Auto white balance
+     ```
+
+  3. **Update MediaPipe** to latest version (improvements over time).
+  4. **Test with different backgrounds** - high contrast helps.
+</Accordion>
+
+## Display and Window Issues
+
+<Accordion title="cv2.imshow() window not appearing">
+  **Problem**: Video window doesn't open.
+
+  **Code Reference**: finger_tracking.py:142
+  ```python
+  cv2.imshow('Finger State Tracking', frame)
+  ```
+
+  **Solutions**:
+
+  1. **Verify GUI backend** is available:
+     ```python
+     import cv2
+     print(cv2.getBuildInformation())
+     ```
+
+  2. **Install full OpenCV** with GUI support:
+     ```bash
+     pip uninstall opencv-python
+     pip install opencv-contrib-python
+     ```
+
+  3. **On Linux**, install display dependencies:
+     ```bash
+     sudo apt-get install python3-opencv
+     sudo apt-get install libgtk-3-dev
+     ```
+
+  4. **Check if running in SSH/remote session** - GUI won't work without X forwarding.
+</Accordion>
+
+<Accordion title="Window freezes or not responding">
+  **Problem**: Display window becomes unresponsive.
+
+  **Solutions**:
+
+  1. **Ensure cv2.waitKey() is called** (finger_tracking.py:145):
+     ```python
+     if cv2.waitKey(1) & 0xFF == ord('q'):
+         break
+     ```
+
+  2. **Reduce processing load** - optimize code or lower resolution.
+
+  3. **Check for infinite loops** or blocking operations.
+
+  4. **Update graphics drivers**.
+</Accordion>
+
+## Testing Camera Independently
+
+Test camera before running the full application:
+
+```python
+import cv2
+
+print("Testing camera...")
+cap = cv2.VideoCapture(0)
+
+if not cap.isOpened():
+    print("Error: Camera not accessible")
+    exit()
+
+print("Camera opened successfully")
+print(f"Resolution: {cap.get(cv2.CAP_PROP_FRAME_WIDTH)}x{cap.get(cv2.CAP_PROP_FRAME_HEIGHT)}")
+print(f"FPS: {cap.get(cv2.CAP_PROP_FPS)}")
+
+while True:
+    ret, frame = cap.read()
+    if not ret:
+        print("Error: Cannot read frame")
+        break
+    
+    cv2.imshow('Camera Test', frame)
+    
+    if cv2.waitKey(1) & 0xFF == ord('q'):
+        break
+
+cap.release()
+cv2.destroyAllWindows()
+print("Test complete")
+```

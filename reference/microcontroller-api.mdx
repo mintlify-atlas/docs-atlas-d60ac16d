@@ -1,0 +1,434 @@
+---
+title: 'Microcontroller API Reference'
+description: 'Complete API documentation for AVR ATmega328P C functions'
+---
+
+## Overview
+
+The microcontroller API provides low-level functions for USART serial communication, ADC temperature sensing, PWM servo control, and safety monitoring on the AVR ATmega328P microcontroller.
+
+## USART Functions
+
+### USART_init()
+
+Initializes the USART (Universal Synchronous/Asynchronous Receiver/Transmitter) peripheral for serial communication.
+
+```c
+void USART_init()
+```
+
+#### Parameters
+
+None.
+
+#### Returns
+
+`void` - No return value.
+
+#### Implementation Details
+
+- Sets baud rate to 9600 (defined by `BAUD_PRESCALE` macro)
+- Baud prescaler calculation: `(F_CPU / (BAUD × 16)) - 1`
+- Enables both receiver (RXEN0) and transmitter (TXEN0)
+- Configures frame format: 8 data bits, 1 stop bit, no parity
+- Modifies registers: `UBRR0H`, `UBRR0L`, `UCSR0B`, `UCSR0C`
+
+#### Example Usage
+
+```c
+int main(void) {
+    // Initialize USART before any serial communication
+    USART_init();
+    
+    // Now ready to send/receive data
+    USART_send_string("System initialized\r\n");
+    
+    while(1) {
+        // Main loop
+    }
+}
+```
+
+---
+
+### USART_send()
+
+Sends a single character over USART serial connection.
+
+```c
+void USART_send(char data)
+```
+
+<ParamField path="data" type="char">
+  Single character to transmit over serial port.
+</ParamField>
+
+#### Returns
+
+`void` - No return value.
+
+#### Implementation Details
+
+- Waits for transmit buffer to be empty (polls `UDRE0` flag in `UCSR0A`)
+- Writes character to `UDR0` register
+- Blocking function - waits until buffer is ready
+
+#### Example Usage
+
+```c
+// Send individual characters
+USART_send('H');
+USART_send('i');
+USART_send('\n');
+
+// Send status indicator
+char status = 'H';  // High temperature
+USART_send(status);
+```
+
+---
+
+### USART_send_string()
+
+Sends a null-terminated string over USART serial connection.
+
+```c
+void USART_send_string(char *str)
+```
+
+<ParamField path="str" type="char*">
+  Pointer to null-terminated string to transmit. Must end with `\0`.
+</ParamField>
+
+#### Returns
+
+`void` - No return value.
+
+#### Implementation Details
+
+- Iterates through string until null terminator is reached
+- Calls `USART_send()` for each character
+- Automatically increments pointer position
+
+#### Example Usage
+
+```c
+// Send status messages
+USART_send_string("System ready\r\n");
+USART_send_string("WARNING: High temperature detected!\r\n");
+
+// Send formatted temperature data
+char buffer[64];
+int temp_int = 25;
+int temp_frac = 50;
+snprintf(buffer, sizeof(buffer), "Temperature: %d.%02d C\r\n", temp_int, temp_frac);
+USART_send_string(buffer);
+```
+
+---
+
+## ADC Functions
+
+### ADC_init()
+
+Initializes the Analog-to-Digital Converter for temperature sensor reading.
+
+```c
+void ADC_init()
+```
+
+#### Parameters
+
+None.
+
+#### Returns
+
+`void` - No return value.
+
+#### Implementation Details
+
+- Sets reference voltage to AVcc (5V with external capacitor at AREF)
+- Configures `ADMUX` register with `REFS0` bit
+- Enables ADC peripheral (`ADEN` bit)
+- Sets prescaler to 128 for optimal conversion speed
+  - ADC clock: 16MHz / 128 = 125kHz (within recommended 50-200kHz range)
+- Modifies registers: `ADMUX`, `ADCSRA`
+
+#### Example Usage
+
+```c
+int main(void) {
+    // Initialize ADC before reading sensors
+    ADC_init();
+    
+    // Now ready to read analog values
+    uint16_t sensor_value = ADC_read(0);
+    
+    while(1) {
+        // Main loop
+    }
+}
+```
+
+---
+
+### ADC_read()
+
+Reads analog value from specified ADC channel.
+
+```c
+uint16_t ADC_read(uint8_t channel)
+```
+
+<ParamField path="channel" type="uint8_t">
+  ADC channel number (0-7). Channel 0 (ADC0) is used for TMP36 temperature sensor.
+</ParamField>
+
+#### Returns
+
+`uint16_t` - 10-bit ADC conversion result (0-1023).
+
+#### Implementation Details
+
+- Selects ADC channel using safety mask (`channel & 0x0F`)
+- Preserves reference voltage bits in `ADMUX` register
+- Starts single conversion by setting `ADSC` bit
+- Polls `ADSC` bit until conversion completes (blocking)
+- Returns value from `ADC` register (10-bit result)
+
+#### Example Usage
+
+```c
+#define TMP36_PIN 0  // Temperature sensor on ADC0
+
+// Read temperature sensor
+uint16_t analog_value = ADC_read(TMP36_PIN);
+
+// Convert to voltage (0-1023 maps to 0-5V)
+float voltage = analog_value * (5.0 / 1023.0);
+
+// Read multiple sensors
+uint16_t sensor1 = ADC_read(0);
+uint16_t sensor2 = ADC_read(1);
+uint16_t sensor3 = ADC_read(2);
+```
+
+---
+
+## Timer and PWM Functions
+
+### Timer1_init()
+
+Initializes Timer1 for Fast PWM mode to control servo motors.
+
+```c
+void Timer1_init()
+```
+
+#### Parameters
+
+None.
+
+#### Returns
+
+`void` - No return value.
+
+#### Implementation Details
+
+- Configures Timer1 in Fast PWM mode with ICR1 as TOP
+- Sets non-inverting PWM output on channels A and B
+- Prescaler: 8 (for precise servo control)
+- `ICR1 = 39999` sets TOP value for 50Hz PWM frequency
+  - Calculation: 16MHz / (8 × 50Hz) - 1 = 39999
+- Configures PB1 (OC1A) and PB2 (OC1B) as PWM output pins
+- Modifies registers: `TCCR1A`, `TCCR1B`, `ICR1`, `DDRB`
+
+#### PWM Specifications
+
+- **Frequency**: 50Hz (standard for hobby servos)
+- **Period**: 20ms
+- **Pulse Width Range**: Typically 1-2ms (controlled by OCR1A/OCR1B values)
+
+#### Example Usage
+
+```c
+int main(void) {
+    // Initialize PWM for servo control
+    Timer1_init();
+    
+    // Set initial servo positions
+    set_servo_position(0, 3000);  // Channel A - neutral position
+    set_servo_position(1, 3000);  // Channel B - neutral position
+    
+    while(1) {
+        // Control loop
+    }
+}
+```
+
+---
+
+### set_servo_position()
+
+Sets the PWM duty cycle to control servo motor position.
+
+```c
+void set_servo_position(uint8_t channel, uint16_t position)
+```
+
+<ParamField path="channel" type="uint8_t">
+  Servo channel number:
+  - `0` - Channel A (OC1A/PB1) for index finger
+  - `1` - Channel B (OC1B/PB2) for middle finger
+</ParamField>
+
+<ParamField path="position" type="uint16_t">
+  PWM compare value (OCR1A/OCR1B) that determines pulse width.
+  
+  Typical range:
+  - `1000` - Minimum position (~1ms pulse)
+  - `3000` - Neutral position (~1.5ms pulse)
+  - `5000` - Maximum position (~2ms pulse)
+</ParamField>
+
+#### Returns
+
+`void` - No return value.
+
+#### Implementation Details
+
+- Sets `OCR1A` register for channel 0
+- Sets `OCR1B` register for channel 1
+- Position value directly sets pulse width in timer ticks
+- With prescaler 8 and 16MHz clock: 1 tick = 0.5µs
+
+#### Position Calculation
+
+```c
+// Convert milliseconds to timer ticks
+// position = (pulse_width_ms / 1000) * (F_CPU / prescaler)
+// For 1.5ms pulse: (1.5 / 1000) * (16000000 / 8) = 3000
+```
+
+#### Example Usage
+
+```c
+// Set servo to minimum position (fully closed)
+set_servo_position(0, 1000);
+set_servo_position(1, 1000);
+
+// Set servo to neutral position
+set_servo_position(0, 3000);
+set_servo_position(1, 3000);
+
+// Set servo to maximum position (fully open)
+set_servo_position(0, 5000);
+set_servo_position(1, 5000);
+
+// Emergency: Close all servos
+if (highTemperature) {
+    set_servo_position(0, 1000);
+    set_servo_position(1, 1000);
+}
+```
+
+---
+
+## Temperature Sensing Functions
+
+### read_temperature()
+
+Reads TMP36 temperature sensor and returns temperature in Celsius.
+
+```c
+float read_temperature()
+```
+
+#### Parameters
+
+None.
+
+#### Returns
+
+`float` - Temperature in degrees Celsius.
+
+#### Implementation Details
+
+- Reads analog value from TMP36 sensor on ADC channel 0
+- Converts 10-bit ADC value to voltage: `voltage = ADC × (5.0 / 1023.0)`
+- Converts voltage to temperature using TMP36 formula: `temp = (voltage - 0.5) × 100`
+- TMP36 outputs 10mV per degree with 500mV offset at 0°C
+
+#### Conversion Formula
+
+```
+ADC Value (0-1023) → Voltage (0-5V) → Temperature (°C)
+
+Example:
+ADC = 512
+voltage = 512 × (5.0 / 1023.0) = 2.5V
+temp = (2.5 - 0.5) × 100 = 200°C
+```
+
+#### Example Usage
+
+```c
+// Read current temperature
+float current_temp = read_temperature();
+
+// Check against threshold
+if (current_temp > TEMPERATURE_THRESHOLD) {
+    USART_send_string("WARNING: High temperature!\r\n");
+    // Emergency shutdown
+}
+
+// Display temperature
+char buffer[64];
+int temp_int = (int)current_temp;
+int temp_frac = (int)((current_temp - temp_int) * 100);
+snprintf(buffer, sizeof(buffer), "Temp: %d.%02d C\r\n", temp_int, temp_frac);
+USART_send_string(buffer);
+```
+
+---
+
+## Global Variables
+
+### highTemperature
+
+```c
+volatile uint8_t highTemperature = 0;
+```
+
+Flag indicating high temperature condition:
+- `0` - Normal operation
+- `1` - Temperature exceeds threshold (emergency state)
+
+Declared as `volatile` for potential interrupt usage.
+
+---
+
+## Hardware Configuration
+
+### Pin Assignments
+
+| Pin | Function | Description |
+|-----|----------|-------------|
+| ADC0 | Temperature Sensor | TMP36 analog input |
+| PB1 (OC1A) | PWM Channel A | Index finger servo |
+| PB2 (OC1B) | PWM Channel B | Middle finger servo |
+| TX (USART) | Serial Transmit | Data to Python application |
+| RX (USART) | Serial Receive | Commands from Python |
+
+### Clock Configuration
+
+```c
+#define F_CPU 16000000UL  // 16 MHz system clock
+```
+
+---
+
+## See Also
+
+- [Python API](/reference/python-api) - Python functions for finger tracking
+- [Configuration](/reference/configuration) - System configuration parameters

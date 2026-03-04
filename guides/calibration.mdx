@@ -1,0 +1,185 @@
+---
+title: Calibration Guide
+description: Learn how to calibrate angle thresholds and servo positions for accurate finger tracking
+---
+
+## Overview
+
+Proper calibration is essential for accurate finger tracking and servo control. This guide covers calibrating angle thresholds for finger state detection and servo position values.
+
+## Angle Threshold Calibration
+
+The system classifies finger positions into three states based on the angle between finger joints:
+
+### Default Thresholds
+
+<CodeGroup>
+```python finger_tracking.py
+def classify_angle(angle):
+    if angle > 140:  # Fully open
+        return 'H'
+    elif angle > 90:  # Half open
+        return 'M'
+    else:  # Closed
+        return 'L'
+```
+</CodeGroup>
+
+<Info>
+**Current threshold values:**
+- **High (H)**: angle > 140° - Finger is fully extended
+- **Medium (M)**: 90° < angle ≤ 140° - Finger is partially bent
+- **Low (L)**: angle ≤ 90° - Finger is closed/bent
+</Info>
+
+### How Angle Calculation Works
+
+Angles are calculated using three joint points on each finger:
+
+<CodeGroup>
+```python finger_tracking.py
+def calculate_angle(a, b, c):
+    # Vector AB
+    ab = np.array([a[0] - b[0], a[1] - b[1]])
+    # Vector BC
+    bc = np.array([c[0] - b[0], c[1] - b[1]])
+    
+    # Dot product and magnitudes
+    dot_product = np.dot(ab, bc)
+    magnitude_ab = np.linalg.norm(ab)
+    magnitude_bc = np.linalg.norm(bc)
+    
+    # Calculate the angle in degrees
+    angle = np.arccos(dot_product / (magnitude_ab * magnitude_bc)) * (180.0 / np.pi)
+    return angle
+```
+</CodeGroup>
+
+The calculation uses:
+1. **Vector AB**: From finger tip to middle joint
+2. **Vector BC**: From middle joint to base joint
+3. **Dot product formula**: Converts vectors to an angle in degrees
+
+### Adjusting Thresholds
+
+To customize the thresholds for your hand size or tracking sensitivity:
+
+<Steps>
+  <Step title="Test current thresholds">
+    Run the application and observe how your fingers are classified at different positions.
+  </Step>
+  
+  <Step title="Modify threshold values">
+    Edit the `classify_angle()` function in `finger_tracking.py:24-30` to adjust the threshold values.
+  </Step>
+  
+  <Step title="Recommended ranges">
+    - **High threshold**: 130° - 160° (default: 140°)
+    - **Medium threshold**: 70° - 110° (default: 90°)
+  </Step>
+  
+  <Step title="Test and iterate">
+    Test with different hand positions and refine until classification is accurate.
+  </Step>
+</Steps>
+
+<Warning>
+Avoid setting thresholds too close together (minimum 20° separation recommended) to prevent flickering between states.
+</Warning>
+
+## Servo Position Calibration
+
+### Default Servo Values
+
+The Arduino firmware uses PWM values to control servo positions:
+
+<CodeGroup>
+```c main.c
+void set_servo_position(uint8_t channel, uint16_t position) {
+    if (channel == 0) {
+        OCR1A = position;  // Set PWM for Channel 0 (Index finger)
+    } else if (channel == 1) {
+        OCR1B = position;  // Set PWM for Channel 1 (Middle finger)
+    }
+}
+```
+</CodeGroup>
+
+### PWM Configuration
+
+The system uses Timer1 configured for 50Hz PWM (standard servo frequency):
+
+<CodeGroup>
+```c main.c
+void Timer1_init() {
+    // Configure Timer1 for Fast PWM mode
+    TCCR1A = (1 << WGM11) | (1 << COM1A1) | (1 << COM1B1);
+    TCCR1B = (1 << WGM13) | (1 << WGM12) | (1 << CS11);    // Prescaler 8
+    ICR1 = 39999;  // Set TOP for 50Hz PWM (16MHz / (8 * 50Hz) - 1)
+    DDRB |= (1 << PB1) | (1 << PB2);  // Set as output for PWM
+}
+```
+</CodeGroup>
+
+### Position Value Ranges
+
+<Info>
+For 50Hz PWM with ICR1 = 39999:
+- **Minimum position**: ~1000 (0.5ms pulse width)
+- **Center position**: ~3000 (1.5ms pulse width)
+- **Maximum position**: ~5000 (2.5ms pulse width)
+
+The exact range depends on your specific servo model.
+</Info>
+
+### Calibrating Your Servos
+
+<Steps>
+  <Step title="Find minimum position">
+    Set servo to lowest safe value where finger is fully closed without straining the mechanism.
+  </Step>
+  
+  <Step title="Find maximum position">
+    Set servo to highest safe value where finger is fully extended.
+  </Step>
+  
+  <Step title="Map finger states">
+    Determine PWM values for each state:
+    - **Low (L)**: Minimum position value
+    - **Medium (M)**: Mid-range position value
+    - **High (H)**: Maximum position value
+  </Step>
+  
+  <Step title="Update firmware">
+    Modify the servo position values in your Arduino firmware based on calibrated ranges.
+  </Step>
+</Steps>
+
+## Temperature Threshold
+
+The safety system monitors temperature to protect the robotic hand's materials:
+
+<CodeGroup>
+```c main.c
+#define TEMPERATURE_THRESHOLD 20.0  // Temperature threshold in degrees Celsius
+```
+</CodeGroup>
+
+<Note>
+When temperature exceeds 20°C, the system closes all fingers to a safe position (PWM value 1000) as a protective measure.
+</Note>
+
+See the [Temperature Monitoring](/guides/temperature-monitoring) guide for more details on the safety system.
+
+## Testing Your Calibration
+
+After calibrating, verify the system works correctly:
+
+1. **Angle detection**: Open and close fingers slowly, checking state transitions
+2. **Servo response**: Ensure robotic fingers move smoothly without jerking
+3. **Edge cases**: Test extreme positions and rapid movements
+4. **Temperature safety**: Verify safety shutdown activates at threshold
+
+<Check>
+Proper calibration ensures accurate finger tracking, smooth servo movement, and reliable safety features.
+</Check>

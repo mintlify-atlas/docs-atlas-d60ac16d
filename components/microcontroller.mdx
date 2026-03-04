@@ -1,0 +1,223 @@
+---
+title: "Microcontroller"
+description: "Arduino ATmega2560 firmware for USART communication, ADC temperature sensing, and PWM servo control"
+icon: "microchip"
+---
+
+## Overview
+
+The microcontroller firmware runs on an Arduino ATmega2560, handling serial communication with the Python vision system, temperature monitoring via ADC, and servo motor control using Timer1 PWM.
+
+## System Configuration
+
+The firmware is configured for a 16 MHz clock with 9600 baud USART communication:
+
+```c
+#define F_CPU 16000000UL  // 16 MHz clock speed
+#define BAUD 9600
+#define BAUD_PRESCALE (((F_CPU / (BAUD * 16UL))) - 1)
+
+#define TMP36_PIN 0  // ADC0
+#define TEMPERATURE_THRESHOLD 20.0  // Temperature threshold in degrees Celsius
+```
+
+## USART Communication
+
+### Initialization
+
+The USART module is configured for 8-N-1 communication (8 data bits, no parity, 1 stop bit):
+
+```c
+void USART_init() {
+    // Set baud rate
+    UBRR0H = (uint8_t)(BAUD_PRESCALE >> 8);
+    UBRR0L = (uint8_t)BAUD_PRESCALE;
+    // Enable receiver and transmitter
+    UCSR0B = (1 << RXEN0) | (1 << TXEN0);
+    // Set frame format: 8 data bits, 1 stop bit
+    UCSR0C = (1 << UCSZ00) | (1 << UCSZ01);
+}
+```
+
+### Data Transmission
+
+Character-level and string transmission functions:
+
+```c
+void USART_send(char data) {
+    while (!(UCSR0A & (1 << UDRE0)));  // Wait for empty transmit buffer
+    UDR0 = data;  // Send data
+}
+
+void USART_send_string(char *str) {
+    while (*str) {
+        USART_send(*str++);
+    }
+}
+```
+
+<Info>
+The USART implementation uses polling rather than interrupts for simplicity in this application.
+</Info>
+
+## ADC Temperature Sensing
+
+### ADC Initialization
+
+The ADC is configured with AVcc as reference voltage and a 128 prescaler:
+
+```c
+void ADC_init() {
+    // Set reference voltage to AVcc and select ADC0 pin
+    ADMUX = (1 << REFS0); // AVcc with external capacitor at AREF
+    // Enable ADC, set prescaler to 128 (16MHz/128 = 125KHz)
+    ADCSRA = (1 << ADEN) | (1 << ADPS2) | (1 << ADPS1) | (1 << ADPS0);
+}
+```
+
+<Note>
+The 128 prescaler ensures the ADC clock stays within the recommended 50-200 KHz range for optimal 10-bit accuracy.
+</Note>
+
+### ADC Reading
+
+Reading from any ADC channel with channel selection:
+
+```c
+uint16_t ADC_read(uint8_t channel) {
+    // Select ADC channel with safety mask
+    ADMUX = (ADMUX & 0xF0) | (channel & 0x0F);
+    // Start single conversion
+    ADCSRA |= (1 << ADSC);
+    // Wait for conversion to complete
+    while (ADCSRA & (1 << ADSC));
+    return ADC;
+}
+```
+
+### Temperature Conversion
+
+The TMP36 sensor output is converted to Celsius:
+
+```c
+float read_temperature() {
+    uint16_t analog_value = ADC_read(TMP36_PIN);
+    float voltage = analog_value * (5.0 / 1023.0);  // Convert ADC value to voltage
+    float temperatureC = (voltage - 0.5) * 100.0;   // Convert voltage to temperature in Celsius
+    return temperatureC;
+}
+```
+
+<Accordion title="TMP36 Conversion Formula">
+The TMP36 sensor outputs 10mV per degree Celsius with a 500mV offset at 0°C:
+- **Voltage**: `ADC_value × (5.0V / 1024)`
+- **Temperature**: `(Voltage - 0.5V) × 100`
+</Accordion>
+
+## Timer1 PWM Servo Control
+
+### Timer Configuration
+
+Timer1 is configured for Fast PWM mode at 50 Hz for standard servo control:
+
+```c
+void Timer1_init() {
+    // Configure Timer1 for Fast PWM mode
+    TCCR1A = (1 << WGM11) | (1 << COM1A1) | (1 << COM1B1); // Fast PWM, non-inverting
+    TCCR1B = (1 << WGM13) | (1 << WGM12) | (1 << CS11);    // Prescaler 8
+    ICR1 = 39999;  // Set TOP for 50Hz PWM (16MHz / (8 * 50Hz) - 1)
+    DDRB |= (1 << PB1) | (1 << PB2);  // Set PB1 (OC1A) and PB2 (OC1B) as output for PWM
+}
+```
+
+<Info>
+Fast PWM with ICR1 as TOP provides precise 50 Hz frequency required by servo motors:
+- **Frequency**: 16 MHz / (8 × 40000) = 50 Hz
+- **Period**: 20 ms
+</Info>
+
+### Servo Position Control
+
+Setting servo positions using OCR1A and OCR1B registers:
+
+```c
+void set_servo_position(uint8_t channel, uint16_t position) {
+    if (channel == 0) {
+        OCR1A = position;  // Set PWM for Channel 0 (Index finger)
+    } else if (channel == 1) {
+        OCR1B = position;  // Set PWM for Channel 1 (Middle finger)
+    }
+    // Additional channels would require different pins and timers
+}
+```
+
+## Main Control Loop
+
+The main loop monitors temperature and controls servos:
+
+```c
+while (1) {
+    // Read temperature
+    uint16_t analog_value = ADC_read(TMP36_PIN);
+    float voltage = analog_value * (5.0 / 1023.0);
+    temperature = (voltage - 0.5) * 100.0;
+
+    // Split temperature into integer and fractional parts
+    int temp_int = (int)temperature;
+    int temp_frac = (int)((temperature - temp_int) * 100);
+
+    // Print temperature to serial monitor
+    snprintf(buffer, sizeof(buffer), "Temperature: %d.%02d C\r\n", temp_int, abs(temp_frac));
+    USART_send_string(buffer);
+
+    // Check temperature condition
+    if (temperature > TEMPERATURE_THRESHOLD) {
+        highTemperature = 1;
+    } else {
+        highTemperature = 0;
+    }
+
+    if (highTemperature) {
+        // Close all fingers by setting servos to minimum pulse
+        set_servo_position(0, 1000);
+        set_servo_position(1, 1000);
+        USART_send_string("WARNING: High temperature detected! Closing all fingers.\r\n");
+        _delay_ms(1000);
+        continue;
+    }
+}
+```
+
+<Warning>
+When high temperature is detected, the system immediately closes all fingers as a safety mechanism to prevent material damage.
+</Warning>
+
+## Pin Assignments
+
+| Function | Pin | Register |
+|----------|-----|----------|
+| Temperature Sensor | ADC0 | ADMUX |
+| Servo 0 (Index) | PB1 | OCR1A |
+| Servo 1 (Middle) | PB2 | OCR1B |
+| USART TX | PD1 | UDR0 |
+| USART RX | PD0 | UDR0 |
+
+## Peripheral Initialization
+
+All peripherals are initialized in the main function:
+
+```c
+int main(void) {
+    char buffer[64];
+    float temperature;
+
+    // Initialize peripherals
+    USART_init();
+    ADC_init();
+    Timer1_init();
+
+    sei();  // Enable global interrupts
+    
+    // Main loop...
+}
+```

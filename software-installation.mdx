@@ -1,0 +1,631 @@
+---
+title: Software Installation
+description: Complete guide to installing Python dependencies, Atmel Studio, and configuring the development environment
+---
+
+This guide covers all software requirements for developing and running the OpenCV-controlled robotic hand system.
+
+## System Requirements
+
+<CardGroup cols={2}>
+  <Card title="Operating System" icon="desktop">
+    - Windows 7/8/10/11 (for Atmel Studio)
+    - Linux/macOS supported for Python components only
+  </Card>
+  <Card title="Software" icon="code">
+    - Python 3.7 or higher
+    - Atmel Studio 7.0 or higher
+    - AVRdude programmer utility
+  </Card>
+</CardGroup>
+
+## Python Environment Setup
+
+### Install Python
+
+If you don't have Python installed:
+
+<Tabs>
+  <Tab title="Windows">
+    1. Download Python from [python.org](https://www.python.org/downloads/)
+    2. Run the installer
+    3. **Important**: Check "Add Python to PATH" during installation
+    4. Verify installation:
+    ```bash
+    python --version
+    pip --version
+    ```
+  </Tab>
+  
+  <Tab title="Linux">
+    Most Linux distributions include Python. Update if needed:
+    ```bash
+    sudo apt update
+    sudo apt install python3 python3-pip
+    python3 --version
+    ```
+  </Tab>
+  
+  <Tab title="macOS">
+    Using Homebrew:
+    ```bash
+    brew install python3
+    python3 --version
+    ```
+    
+    Or download from [python.org](https://www.python.org/downloads/)
+  </Tab>
+</Tabs>
+
+### Install Python Dependencies
+
+The system requires four essential Python packages:
+
+```bash
+pip install opencv-python mediapipe pyserial numpy
+```
+
+#### Package Details
+
+<AccordionGroup>
+  <Accordion title="opencv-python - Computer Vision Library">
+    **Purpose**: Webcam interface, image processing, and display
+    
+    **Version**: 4.x recommended
+    
+    **Key functions used in the project:**
+    ```python
+    cap = cv2.VideoCapture(0)              # Open webcam
+    ret, frame = cap.read()                # Capture frame
+    frame = cv2.flip(frame, 1)             # Flip horizontally
+    rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)  # Convert color
+    cv2.putText(frame, text, position, ...)  # Display text
+    cv2.imshow('Window', frame)            # Show window
+    cv2.waitKey(1)                         # Process events
+    ```
+    
+    **Troubleshooting:**
+    - If import fails, try: `pip install opencv-python-headless`
+    - On Linux, may require: `sudo apt install libgl1-mesa-glx`
+  </Accordion>
+  
+  <Accordion title="mediapipe - Hand Tracking Framework">
+    **Purpose**: Real-time hand landmark detection and tracking
+    
+    **Version**: Latest stable recommended
+    
+    **Key features:**
+    - Detects 21 hand landmarks per hand
+    - Provides 3D coordinates (x, y, z)
+    - Optimized for real-time performance
+    
+    **Usage in the project:**
+    ```python
+    mp_hands = mp.solutions.hands
+    hands = mp_hands.Hands()
+    mp_drawing = mp.solutions.drawing_utils
+    
+    # Process frame
+    results = hands.process(rgb_frame)
+    
+    # Access landmarks
+    if results.multi_hand_landmarks:
+        for hand_landmarks in results.multi_hand_landmarks:
+            # Extract finger joints
+            joint = hand_landmarks.landmark[8]  # Index finger tip
+            x, y = joint.x, joint.y
+    ```
+    
+    **Landmark indices for fingers:**
+    - Index: 8 (tip), 7 (middle), 6 (base)
+    - Middle: 12 (tip), 11 (middle), 10 (base)
+    - Ring: 16 (tip), 15 (middle), 14 (base)
+    - Little: 20 (tip), 19 (middle), 18 (base)
+  </Accordion>
+  
+  <Accordion title="pyserial - Serial Communication">
+    **Purpose**: UART communication between Python and Arduino
+    
+    **Version**: 3.x recommended
+    
+    **Configuration:**
+    ```python
+    arduino = serial.Serial(
+        port='COM12',      # Change to your Arduino port
+        baudrate=9600,     # Must match Arduino BAUD setting
+        timeout=1          # Read timeout in seconds
+    )
+    time.sleep(2)  # Wait for Arduino to initialize
+    ```
+    
+    **Sending data to Arduino:**
+    ```python
+    states_string = "H,M,L,L"  # Finger states
+    arduino.write(f"{states_string}\n".encode())  # Send with newline
+    ```
+    
+    **Receiving data from Arduino:**
+    ```python
+    if arduino.in_waiting > 0:  # Check if data available
+        data = arduino.readline().decode('utf-8').strip()
+        if data.startswith("Temperature:"):
+            temp = data.split(":")[1].strip()
+    ```
+    
+    **Troubleshooting:**
+    - Permission denied (Linux): `sudo usermod -a -G dialout $USER` (logout/login required)
+    - Port not found: Check Device Manager or `ls /dev/tty*`
+    - Connection refused: Ensure no other program is using the port
+  </Accordion>
+  
+  <Accordion title="numpy - Numerical Computing">
+    **Purpose**: Efficient mathematical operations for angle calculations
+    
+    **Version**: Latest stable recommended
+    
+    **Key functions used:**
+    ```python
+    # Calculate angle between three finger joints
+    def calculate_angle(a, b, c):
+        ab = np.array([a[0] - b[0], a[1] - b[1]])  # Vector AB
+        bc = np.array([c[0] - b[0], c[1] - b[1]])  # Vector BC
+        
+        dot_product = np.dot(ab, bc)
+        magnitude_ab = np.linalg.norm(ab)
+        magnitude_bc = np.linalg.norm(bc)
+        
+        angle = np.arccos(dot_product / (magnitude_ab * magnitude_bc))
+        return angle * (180.0 / np.pi)  # Convert to degrees
+    ```
+    
+    **Angle classification:**
+    - angle > 140°: Finger extended (H)
+    - 90° < angle ≤ 140°: Finger half-bent (M)
+    - angle ≤ 90°: Finger closed (L)
+  </Accordion>
+</AccordionGroup>
+
+### Verify Installation
+
+Create a test script to verify all packages are installed:
+
+```python
+import cv2
+import mediapipe as mp
+import serial
+import numpy as np
+
+print("OpenCV version:", cv2.__version__)
+print("MediaPipe version:", mp.__version__)
+print("NumPy version:", np.__version__)
+print("PySerial version:", serial.__version__)
+print("\nAll dependencies installed successfully!")
+```
+
+Run it:
+```bash
+python test_dependencies.py
+```
+
+## Atmel Studio Installation
+
+### Download and Install
+
+<Steps>
+  <Step title="Download Atmel Studio">
+    Visit [Microchip's website](https://www.microchip.com/en-us/tools-resources/develop/microchip-studio) and download **Atmel Studio 7.0** (or Microchip Studio, the newer version).
+    
+    File size: ~1GB
+  </Step>
+  
+  <Step title="Run Installer">
+    1. Run the downloaded installer as Administrator
+    2. Accept the license agreement
+    3. Choose installation location (default recommended)
+    4. Select components:
+       - **Atmel Software Framework**: Yes
+       - **Device support**: Install AVR support
+       - **Toolchains**: Install AVR 8-bit Toolchain
+  </Step>
+  
+  <Step title="Install Drivers">
+    During or after installation, install USB drivers for:
+    - Atmel-ICE programmer (if using)
+    - Arduino USB Serial (if prompted)
+  </Step>
+  
+  <Step title="Verify Installation">
+    Launch Atmel Studio. You should see the start page with options to create or open projects.
+  </Step>
+</Steps>
+
+### Import the Project
+
+<Steps>
+  <Step title="Open Atmel Studio">
+    Launch Atmel Studio 7.0 or Microchip Studio.
+  </Step>
+  
+  <Step title="Open Existing Project">
+    1. Click **File → Open → Project/Solution**
+    2. Navigate to `GccApplication1/GccApplication1/`
+    3. Select `GccApplication1.cproj`
+    4. Click **Open**
+  </Step>
+  
+  <Step title="Configure Project">
+    In the Solution Explorer, right-click the project and select **Properties**:
+    
+    - **Device**: Select **ATmega2560**
+    - **Toolchain**: AVR/GNU C Compiler
+    - **Clock frequency**: 16000000 (16 MHz)
+  </Step>
+</Steps>
+
+### Understanding the Code Structure
+
+The main.c file contains several key components:
+
+<Tabs>
+  <Tab title="Configuration">
+    ```c
+    #define F_CPU 16000000UL  // 16 MHz clock speed
+    #define BAUD 9600
+    #define BAUD_PRESCALE (((F_CPU / (BAUD * 16UL))) - 1)
+    #define TMP36_PIN 0  // ADC0
+    #define TEMPERATURE_THRESHOLD 20.0  // Degrees Celsius
+    ```
+    
+    **Adjustable parameters:**
+    - `TEMPERATURE_THRESHOLD`: Change this to adjust the safety cutoff temperature
+  </Tab>
+  
+  <Tab title="Initialization">
+    ```c
+    int main(void) {
+        // Initialize peripherals
+        USART_init();   // Serial communication at 9600 baud
+        ADC_init();     // Analog-to-Digital Converter for TMP36
+        Timer1_init();  // PWM for servos at 50Hz
+        
+        sei();  // Enable global interrupts
+        
+        while (1) {
+            // Main loop
+        }
+    }
+    ```
+  </Tab>
+  
+  <Tab title="Temperature Reading">
+    ```c
+    // Read temperature sensor
+    uint16_t analog_value = ADC_read(TMP36_PIN);
+    float voltage = analog_value * (5.0 / 1023.0);
+    temperature = (voltage - 0.5) * 100.0;
+    
+    // Format and send via UART
+    int temp_int = (int)temperature;
+    int temp_frac = (int)((temperature - temp_int) * 100);
+    snprintf(buffer, sizeof(buffer), "Temperature: %d.%02d C\r\n", 
+             temp_int, abs(temp_frac));
+    USART_send_string(buffer);
+    ```
+  </Tab>
+  
+  <Tab title="Servo Control">
+    ```c
+    void set_servo_position(uint8_t channel, uint16_t position) {
+        if (channel == 0) {
+            OCR1A = position;  // Index finger
+        } else if (channel == 1) {
+            OCR1B = position;  // Middle finger
+        }
+    }
+    
+    // Usage in temperature protection:
+    if (temperature > TEMPERATURE_THRESHOLD) {
+        set_servo_position(0, 1000);  // Close index finger
+        set_servo_position(1, 1000);  // Close middle finger
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## AVRdude Configuration
+
+### Install AVRdude
+
+AVRdude is a programmer utility for AVR microcontrollers.
+
+<Tabs>
+  <Tab title="Windows">
+    AVRdude is typically included with Atmel Studio. If you need standalone installation:
+    
+    1. Download from [AVRDUDES GitHub](https://github.com/avrdudes/avrdude/releases)
+    2. Extract to `C:\Program Files\avrdude`
+    3. Add to system PATH
+  </Tab>
+  
+  <Tab title="Linux">
+    ```bash
+    sudo apt update
+    sudo apt install avrdude
+    avrdude -v  # Verify installation
+    ```
+  </Tab>
+  
+  <Tab title="macOS">
+    ```bash
+    brew install avrdude
+    avrdude -v  # Verify installation
+    ```
+  </Tab>
+</Tabs>
+
+### Configure AVRdude in Atmel Studio
+
+<Steps>
+  <Step title="Select Programmer">
+    In Atmel Studio:
+    1. Go to **Tools → External Tools Programming**
+    2. Select **AVRISPmkII** or **Arduino as ISP** depending on your setup
+  </Step>
+  
+  <Step title="Set Device">
+    1. Click **Device Programming** (Ctrl+Shift+P)
+    2. Tool: Select your programmer
+    3. Device: ATmega2560
+    4. Interface: ISP (or UART for Arduino bootloader)
+    5. Click **Apply**
+  </Step>
+  
+  <Step title="Test Connection">
+    1. Click **Read** under Device Signature
+    2. Should show: `0x1E9801` (ATmega2560 signature)
+    3. If successful, connection is working
+  </Step>
+</Steps>
+
+### Upload Code
+
+Two methods to upload compiled code:
+
+<Tabs>
+  <Tab title="Using Atmel Studio">
+    <Steps>
+      <Step title="Build Project">
+        Press **F7** or click **Build → Build Solution**
+        
+        Check output window for:
+        ```
+        Build succeeded.
+        ```
+      </Step>
+      
+      <Step title="Upload">
+        1. Connect Arduino via USB
+        2. Press **Ctrl+Shift+P** (Device Programming)
+        3. Select your programmer and settings
+        4. Go to **Memories** tab
+        5. Under **Flash**, browse to the `.hex` file in `Debug/` folder
+        6. Click **Program**
+      </Step>
+      
+      <Step title="Verify">
+        The Arduino should reset and start running the code. Open Serial Monitor to see output.
+      </Step>
+    </Steps>
+  </Tab>
+  
+  <Tab title="Using AVRdude Command Line">
+    For Arduino bootloader over serial:
+    
+    ```bash
+    avrdude -p atmega2560 -c wiring -P COM12 -b 115200 -D -U flash:w:GccApplication1.hex:i
+    ```
+    
+    **Parameters explained:**
+    - `-p atmega2560`: Target device
+    - `-c wiring`: Programmer type (Arduino bootloader)
+    - `-P COM12`: Serial port (change to your port)
+    - `-b 115200`: Baud rate for bootloader
+    - `-D`: Disable auto-erase for faster upload
+    - `-U flash:w:file.hex:i`: Write hex file to flash
+    
+    For ISP programmer:
+    ```bash
+    avrdude -p atmega2560 -c avrisp2 -P usb -U flash:w:GccApplication1.hex:i
+    ```
+  </Tab>
+</Tabs>
+
+<Warning>
+**Important**: The Arduino serial port will be unavailable during programming. Close any serial monitor or Python script using the port before uploading.
+</Warning>
+
+## Configure Python Script
+
+### Update Serial Port
+
+Edit `finger_tracking.py` and change the COM port to match your system:
+
+```python
+# Line 34: Update COM port
+arduino = serial.Serial('COM12', 9600, timeout=1)  # Change 'COM12' to your port
+```
+
+<Tabs>
+  <Tab title="Windows">
+    Find your port in Device Manager:
+    1. Open Device Manager
+    2. Expand **Ports (COM & LPT)**
+    3. Look for **Arduino Mega 2560** or **USB Serial Port**
+    4. Note the COM number (e.g., COM3, COM12)
+  </Tab>
+  
+  <Tab title="Linux">
+    ```bash
+    ls /dev/tty*
+    # Look for /dev/ttyUSB0 or /dev/ttyACM0
+    
+    # Update Python script:
+    arduino = serial.Serial('/dev/ttyUSB0', 9600, timeout=1)
+    ```
+  </Tab>
+  
+  <Tab title="macOS">
+    ```bash
+    ls /dev/tty.*
+    # Look for /dev/tty.usbserial-XXXX
+    
+    # Update Python script:
+    arduino = serial.Serial('/dev/tty.usbserial-14230', 9600, timeout=1)
+    ```
+  </Tab>
+</Tabs>
+
+### Optional: Adjust Parameters
+
+You can customize the finger angle thresholds in `finger_tracking.py`:
+
+```python
+# Line 24-30: Adjust angle classification
+def classify_angle(angle):
+    if angle > 140:  # Fully open (adjust this threshold)
+        return 'H'
+    elif angle > 90:  # Half open (adjust this threshold)
+        return 'M'
+    else:  # Closed
+        return 'L'
+```
+
+Adjust temperature thresholds:
+
+```python
+# Line 73-76: Temperature hysteresis
+if temperature_value > 30.0:  # High temperature threshold
+    high_temperature = True
+elif temperature_value < 28.0:  # Low threshold (prevents flickering)
+    high_temperature = False
+```
+
+<Note>
+The Arduino code has `TEMPERATURE_THRESHOLD` set to 20.0°C while the Python script uses 30.0°C. Consider synchronizing these values or adjusting based on your servo specifications.
+</Note>
+
+## Testing the Installation
+
+<Steps>
+  <Step title="Test Arduino Code">
+    1. Upload the code to Arduino
+    2. Open Serial Monitor in Atmel Studio or Arduino IDE
+    3. Set baud rate to **9600**
+    4. You should see:
+    ```
+    Raw ADC Value: 152
+    Temperature: 25.15 C
+    ```
+  </Step>
+  
+  <Step title="Test Python Script">
+    Run the Python script:
+    ```bash
+    python finger_tracking.py
+    ```
+    
+    Expected output:
+    - Webcam window opens
+    - Console shows: `Received from Arduino: Temperature: 25.15 C`
+    - Hand tracking overlay appears when hand is visible
+  </Step>
+  
+  <Step title="Test Hand Tracking">
+    Show your hand to the webcam:
+    - Landmarks should appear on your hand
+    - Move fingers and observe state changes in console:
+    ```
+    Sending states to Arduino: ['H', 'H', 'H', 'H']
+    Sending states to Arduino: ['L', 'L', 'L', 'L']
+    ```
+  </Step>
+  
+  <Step title="Test Temperature Safety">
+    Warm the TMP36 sensor (touch it or use a heat source):
+    - When temperature exceeds threshold, screen turns red
+    - Warning message appears
+    - Servos move to closed position
+  </Step>
+</Steps>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Atmel Studio Build Errors">
+    **Error: `F_CPU` not defined**
+    - Ensure `#define F_CPU 16000000UL` is at the top of main.c
+    
+    **Error: Device not supported**
+    - Check that ATmega2560 support is installed in Atmel Studio
+    - Go to Tools → Device Pack Manager
+    
+    **Linker errors**
+    - Verify AVR 8-bit Toolchain is selected in Project Properties
+  </Accordion>
+  
+  <Accordion title="AVRdude Upload Failures">
+    **Error: `stk500_recv(): programmer is not responding`**
+    - Wrong COM port selected
+    - Another program is using the serial port
+    - Try pressing reset button on Arduino before uploading
+    
+    **Error: `avrdude: verification error`**
+    - Communication interference
+    - Try lower baud rate: `-b 57600`
+    - Check USB cable quality
+  </Accordion>
+  
+  <Accordion title="Python Script Errors">
+    **ImportError: No module named 'cv2'**
+    ```bash
+    pip install opencv-python
+    ```
+    
+    **Serial port permission denied (Linux)**
+    ```bash
+    sudo usermod -a -G dialout $USER
+    # Logout and login again
+    ```
+    
+    **Error opening serial port**
+    - Verify correct COM port in code
+    - Close Serial Monitor if open
+    - Check Arduino is connected
+  </Accordion>
+  
+  <Accordion title="Hand Tracking Issues">
+    **No landmarks detected**
+    - Ensure adequate lighting
+    - Keep hand within frame
+    - Try different webcam (if available)
+    - Update MediaPipe: `pip install --upgrade mediapipe`
+    
+    **Landmarks jittery**
+    - Improve lighting conditions
+    - Reduce background complexity
+    - Consider adding smoothing to angle calculations
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+With software installed and configured, you're ready to:
+
+1. [Run the Quick Start guide](/quick-start) for end-to-end testing
+2. Experiment with different angle thresholds
+3. Add support for additional servos (ring and little fingers)
+4. Customize temperature thresholds for your specific servos
+
+<Card title="Return to Quick Start" icon="rocket" href="/quick-start">
+  Run the complete system with your configured hardware and software
+</Card>

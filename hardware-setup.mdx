@@ -1,0 +1,328 @@
+---
+title: Hardware Setup
+description: Complete hardware connection guide for the OpenCV-controlled robotic hand
+---
+
+This guide provides detailed instructions for connecting all hardware components of the robotic hand system.
+
+## Required Components
+
+<CardGroup cols={2}>
+  <Card title="Microcontroller" icon="microchip">
+    Arduino ATmega2560
+    - 16 MHz clock speed
+    - Multiple PWM outputs
+    - Built-in ADC for sensor reading
+  </Card>
+  <Card title="Temperature Sensor" icon="temperature-half">
+    TMP36 Analog Temperature Sensor
+    - Operating voltage: 2.7V - 5.5V
+    - Output: 10mV/°C with 500mV offset
+    - Temperature range: -40°C to 125°C
+  </Card>
+  <Card title="Servo Motors" icon="gears">
+    Standard 5V Servo Motors (minimum 2)
+    - Operating voltage: 4.8V - 6V
+    - PWM control: 50Hz, 1-2ms pulse width
+    - Recommended: SG90 or similar
+  </Card>
+  <Card title="Webcam" icon="camera">
+    USB Webcam
+    - Minimum 480p resolution
+    - USB 2.0 or higher
+    - Compatible with OpenCV
+  </Card>
+</CardGroup>
+
+## Additional Materials
+
+- USB cable (Type A to Type B) for Arduino connection
+- Breadboard for prototyping
+- Jumper wires (male-to-male and male-to-female)
+- External 5V power supply for servos (recommended)
+- 100µF capacitor for servo power supply stabilization (optional)
+
+## Component Connections
+
+### ATmega2560 Pinout Overview
+
+The ATmega2560 provides multiple interfaces used in this project:
+
+- **ADC Pins**: Analog inputs for sensors (ADC0-ADC15)
+- **PWM Pins**: Timer-based PWM outputs for servo control
+- **UART Pins**: Serial communication with PC (TX0/RX0)
+
+### TMP36 Temperature Sensor
+
+The TMP36 sensor is connected to the ADC0 pin for analog temperature readings.
+
+<Steps>
+  <Step title="Identify TMP36 Pins">
+    With the flat side of the TMP36 facing you, pins from left to right:
+    1. **Left Pin**: Vcc (Power)
+    2. **Middle Pin**: Vout (Analog Output)
+    3. **Right Pin**: GND (Ground)
+  </Step>
+
+  <Step title="Connect Power">
+    - Connect the **left pin** (Vcc) to **5V** on the Arduino
+    - Connect the **right pin** (GND) to **GND** on the Arduino
+  </Step>
+
+  <Step title="Connect Signal">
+    Connect the **middle pin** (Vout) to **ADC0** on the Arduino (labeled as A0 or PF0)
+  </Step>
+</Steps>
+
+<Warning>
+Ensure correct TMP36 orientation. Incorrect wiring can damage the sensor or produce invalid readings. The sensor will become hot if connected backwards.
+</Warning>
+
+#### Temperature Reading Calculation
+
+The Arduino code converts the ADC reading to temperature:
+
+```c
+uint16_t analog_value = ADC_read(TMP36_PIN);
+float voltage = analog_value * (5.0 / 1023.0);   // Convert ADC to voltage
+float temperatureC = (voltage - 0.5) * 100.0;    // Convert voltage to °C
+```
+
+**Formula breakdown:**
+- ADC value (0-1023) → Voltage (0-5V)
+- TMP36 outputs 10mV/°C with 500mV offset at 0°C
+- Example: 0.75V = (0.75 - 0.5) × 100 = 25°C
+
+### Servo Motor Connections
+
+The system supports multiple servo motors for finger control. The base configuration uses Timer1 for two servos.
+
+<Tabs>
+  <Tab title="Servo 0 (Index Finger)">
+    **Arduino Pin**: PB1 (OC1A - Timer1 Channel A)
+    
+    Servo wire connections:
+    - **Red/Brown**: 5V external power (not Arduino 5V)
+    - **Black/Brown**: GND (common ground with Arduino)
+    - **Yellow/White**: PB1 signal pin
+    
+    This servo is controlled via `OCR1A` register in the code.
+  </Tab>
+  
+  <Tab title="Servo 1 (Middle Finger)">
+    **Arduino Pin**: PB2 (OC1B - Timer1 Channel B)
+    
+    Servo wire connections:
+    - **Red/Brown**: 5V external power (not Arduino 5V)
+    - **Black/Brown**: GND (common ground with Arduino)
+    - **Yellow/White**: PB2 signal pin
+    
+    This servo is controlled via `OCR1B` register in the code.
+  </Tab>
+  
+  <Tab title="Additional Servos">
+    The current code supports 2 servos. To add more servos for ring and little fingers:
+    
+    1. Use additional timers (Timer3, Timer4, Timer5)
+    2. Configure corresponding output compare pins
+    3. Modify `set_servo_position()` function:
+    
+    ```c
+    void set_servo_position(uint8_t channel, uint16_t position) {
+        if (channel == 0) {
+            OCR1A = position;  // Index finger
+        } else if (channel == 1) {
+            OCR1B = position;  // Middle finger
+        } else if (channel == 2) {
+            OCR3A = position;  // Ring finger (requires Timer3 init)
+        } else if (channel == 3) {
+            OCR3B = position;  // Little finger
+        }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+<Warning>
+**Important Power Considerations:**
+
+Servos can draw significant current (up to 1A each under load). **Do not power servos directly from the Arduino 5V pin** as this can:
+- Damage the Arduino voltage regulator
+- Cause brownouts and system resets
+- Produce erratic servo behavior
+
+**Always use an external 5V power supply** with adequate current capacity (2A+ recommended for multiple servos).
+</Warning>
+
+#### PWM Configuration
+
+The servos use 50Hz PWM with pulse widths between 1ms (0°) and 2ms (180°):
+
+```c
+TCCR1A = (1 << WGM11) | (1 << COM1A1) | (1 << COM1B1); // Fast PWM, non-inverting
+TCCR1B = (1 << WGM13) | (1 << WGM12) | (1 << CS11);    // Prescaler 8
+ICR1 = 39999;  // Set TOP for 50Hz PWM (16MHz / (8 * 50Hz) - 1)
+```
+
+**Pulse width calculation:**
+- Clock: 16MHz / 8 prescaler = 2MHz
+- Period: 2MHz / 39999 = 50Hz
+- 1ms pulse = 2000 counts
+- 2ms pulse = 4000 counts
+
+Example servo positions used in code:
+```c
+set_servo_position(0, 1000);  // Closed position
+```
+
+### USB Webcam
+
+Simply connect the USB webcam to an available USB port on your computer.
+
+<Tip>
+For best hand tracking results:
+- Position the webcam at eye level or slightly above
+- Ensure adequate lighting (avoid backlighting)
+- Maintain 1-3 feet distance from the camera
+- Use a plain background for better hand detection
+</Tip>
+
+### UART Serial Connection
+
+The Arduino communicates with the PC via USB, which provides both power and UART serial communication.
+
+<Steps>
+  <Step title="Connect USB Cable">
+    Connect the Arduino ATmega2560 to your computer using a USB Type B cable.
+  </Step>
+  
+  <Step title="Verify Connection">
+    Open Device Manager (Windows) or use `ls /dev/tty*` (Linux/Mac) to identify the COM port.
+    
+    Typical port names:
+    - Windows: `COM3`, `COM4`, etc.
+    - Linux: `/dev/ttyUSB0`, `/dev/ttyACM0`
+    - Mac: `/dev/tty.usbserial-XXXX`
+  </Step>
+  
+  <Step title="Configure Baud Rate">
+    The system uses **9600 baud** for serial communication:
+    
+    **Arduino (main.c:8-9):**
+    ```c
+    #define BAUD 9600
+    #define BAUD_PRESCALE (((F_CPU / (BAUD * 16UL))) - 1)
+    ```
+    
+    **Python (finger_tracking.py:34):**
+    ```python
+    arduino = serial.Serial('COM12', 9600, timeout=1)
+    ```
+  </Step>
+</Steps>
+
+## Complete Wiring Diagram
+
+```
+ATmega2560 Connections:
+
+[TMP36 Sensor]
+  Pin 1 (Vcc)   → Arduino 5V
+  Pin 2 (Vout)  → Arduino ADC0 (A0/PF0)
+  Pin 3 (GND)   → Arduino GND
+
+[Servo 0 - Index Finger]
+  Signal Wire   → Arduino PB1 (OC1A)
+  Power (Red)   → External 5V Supply (+)
+  Ground (Blk)  → Arduino GND & External 5V Supply (-)
+
+[Servo 1 - Middle Finger]
+  Signal Wire   → Arduino PB2 (OC1B)
+  Power (Red)   → External 5V Supply (+)
+  Ground (Blk)  → Arduino GND & External 5V Supply (-)
+
+[PC Connection]
+  USB Cable     → Arduino USB Port
+  Webcam        → PC USB Port
+
+[Power]
+  Arduino       → USB Power (5V from PC)
+  Servos        → External 5V 2A+ Power Supply
+                  (GND common with Arduino)
+```
+
+## Power Supply Recommendations
+
+<CardGroup cols={2}>
+  <Card title="Arduino Power" icon="plug">
+    **USB Power (5V @ 500mA)**
+    
+    Sufficient for:
+    - ATmega2560 operation
+    - TMP36 sensor (less than 50µA)
+    - Small indicator LEDs
+  </Card>
+  
+  <Card title="Servo Power" icon="battery-full">
+    **External 5V Supply (2A+ recommended)**
+    
+    Required for:
+    - Multiple servo motors
+    - High torque operations
+    - Stable operation under load
+    
+    Recommended: 5V 3A switching power supply
+  </Card>
+</CardGroup>
+
+<Note>
+Always connect the **ground of the external power supply to Arduino GND** to establish a common reference voltage for the PWM signals.
+</Note>
+
+## Safety Checklist
+
+Before powering on the system:
+
+- [ ] TMP36 sensor is oriented correctly (flat side identification)
+- [ ] Servos are powered from external supply, not Arduino 5V pin
+- [ ] All ground connections are common (Arduino GND = Servo GND = External PSU GND)
+- [ ] PWM signal wires are connected to correct pins (PB1, PB2)
+- [ ] No short circuits between power and ground
+- [ ] USB cable is properly connected
+- [ ] Webcam is plugged into PC
+
+## Testing Connections
+
+<Steps>
+  <Step title="Power-On Test">
+    Connect USB power to Arduino. The onboard LED should illuminate, indicating power.
+  </Step>
+  
+  <Step title="Temperature Sensor Test">
+    Upload the Arduino code and open the serial monitor. You should see:
+    ```
+    Raw ADC Value: 152
+    Temperature: 25.15 C
+    ```
+    
+    Touch the TMP36 sensor - the temperature should increase.
+  </Step>
+  
+  <Step title="Servo Test">
+    Power the external servo supply. The servos should respond to temperature threshold:
+    - Below 20°C: Normal operation (responds to hand tracking)
+    - Above 20°C: Servos move to closed position (OCR value 1000)
+  </Step>
+  
+  <Step title="Full System Test">
+    Run the Python script. You should see:
+    - Webcam feed with hand tracking overlay
+    - Console output showing finger states: `Sending states to Arduino: ['H', 'M', 'L', 'L']`
+    - Arduino responding to finger positions
+    - Temperature displayed on screen
+  </Step>
+</Steps>
+
+## Next Steps
+
+With hardware connected, proceed to [Software Installation](/software-installation) to set up the development environment and upload code.

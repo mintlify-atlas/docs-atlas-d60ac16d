@@ -1,0 +1,422 @@
+---
+title: Temperature Monitoring & Safety
+description: Learn how the TMP36 temperature sensor protects your robotic hand from thermal damage
+---
+
+## Overview
+
+The temperature monitoring system uses a TMP36 analog temperature sensor to continuously monitor operating temperature and automatically shut down the robotic hand if unsafe conditions are detected.
+
+## TMP36 Temperature Sensor
+
+The TMP36 is an analog temperature sensor that outputs a voltage proportional to temperature.
+
+### Sensor Configuration
+
+<CodeGroup>
+```c main.c
+#define TMP36_PIN 0  // ADC0
+#define TEMPERATURE_THRESHOLD 20.0  // Temperature threshold in degrees Celsius
+```
+</CodeGroup>
+
+<Info>
+**TMP36 Specifications:**
+- **Output voltage**: 10 mV/°C with 500 mV offset
+- **Temperature range**: -40°C to +125°C
+- **Accuracy**: ±2°C (typical)
+- **Power supply**: 2.7V to 5.5V
+</Info>
+
+### Pin Connection
+
+The sensor is connected to ADC channel 0 (ADC0) of the ATmega328P microcontroller.
+
+## ADC Initialization
+
+The Analog-to-Digital Converter is configured to read the TMP36 sensor:
+
+<CodeGroup>
+```c main.c
+void ADC_init() {
+    // Set reference voltage to AVcc and select ADC0 pin
+    ADMUX = (1 << REFS0); // AVcc with external capacitor at AREF
+    // Enable ADC, set prescaler to 128 (16MHz/128 = 125KHz)
+    ADCSRA = (1 << ADEN) | (1 << ADPS2) | (1 << ADPS1) | (1 << ADPS0);
+}
+```
+</CodeGroup>
+
+### ADC Configuration Details
+
+<CardGroup cols={2}>
+  <Card title="Reference Voltage" icon="bolt">
+    **AVcc (5.0V)**
+    
+    Uses the microcontroller's supply voltage as reference
+  </Card>
+  
+  <Card title="Prescaler" icon="gauge">
+    **128 (125 kHz)**
+    
+    16 MHz / 128 = 125 kHz ADC clock for accurate conversion
+  </Card>
+  
+  <Card title="Resolution" icon="chart-line">
+    **10-bit (0-1023)**
+    
+    Provides 1024 discrete values from 0V to 5V
+  </Card>
+  
+  <Card title="Conversion Time" icon="clock">
+    **~104 μs**
+    
+    13 ADC cycles at 125 kHz
+  </Card>
+</CardGroup>
+
+## Reading ADC Values
+
+The ADC reading function performs a single conversion:
+
+<CodeGroup>
+```c main.c
+uint16_t ADC_read(uint8_t channel) {
+    // Select ADC channel with safety mask
+    ADMUX = (ADMUX & 0xF0) | (channel & 0x0F);
+    // Start single conversion
+    ADCSRA |= (1 << ADSC);
+    // Wait for conversion to complete
+    while (ADCSRA & (1 << ADSC));
+    return ADC;
+}
+```
+</CodeGroup>
+
+<Steps>
+  <Step title="Select channel">
+    Set the ADC multiplexer to read from the specified channel (ADC0 for TMP36)
+  </Step>
+  
+  <Step title="Start conversion">
+    Set the ADSC (ADC Start Conversion) bit to begin conversion
+  </Step>
+  
+  <Step title="Wait for completion">
+    Poll the ADSC bit until it clears, indicating conversion is complete
+  </Step>
+  
+  <Step title="Return value">
+    Read the 10-bit result from the ADC register
+  </Step>
+</Steps>
+
+## Voltage Conversion Formula
+
+The raw ADC value is converted to voltage:
+
+<CodeGroup>
+```c main.c
+float voltage = analog_value * (5.0 / 1023.0);  // Convert ADC value to voltage
+```
+</CodeGroup>
+
+### Conversion Calculation
+
+```
+Voltage (V) = ADC_Value × (Vref / 1023)
+```
+
+Where:
+- **ADC_Value**: Raw reading from ADC (0-1023)
+- **Vref**: Reference voltage (5.0V)
+- **1023**: Maximum ADC value (10-bit resolution)
+
+<Note>
+**Example**: An ADC reading of 512 corresponds to:
+```
+Voltage = 512 × (5.0 / 1023) = 2.50V
+```
+</Note>
+
+## Temperature Conversion Formula
+
+The voltage is converted to temperature in Celsius:
+
+<CodeGroup>
+```c main.c
+float temperatureC = (voltage - 0.5) * 100.0;  // Convert voltage to temperature in Celsius
+```
+</CodeGroup>
+
+### TMP36 Formula Explained
+
+```
+Temperature (°C) = (Vout - 0.5) × 100
+```
+
+Where:
+- **Vout**: Output voltage from sensor
+- **0.5**: Offset voltage (500 mV at 0°C)
+- **100**: Scale factor (10 mV/°C)
+
+<Info>
+**Examples:**
+- At 0°C: Vout = 0.5V → (0.5 - 0.5) × 100 = 0°C
+- At 20°C: Vout = 0.7V → (0.7 - 0.5) × 100 = 20°C
+- At 25°C: Vout = 0.75V → (0.75 - 0.5) × 100 = 25°C
+</Info>
+
+## Temperature Reading Function
+
+The complete temperature reading implementation:
+
+<CodeGroup>
+```c main.c
+float read_temperature() {
+    uint16_t analog_value = ADC_read(TMP36_PIN);
+    float voltage = analog_value * (5.0 / 1023.0);  // Convert ADC value to voltage
+    float temperatureC = (voltage - 0.5) * 100.0;   // Convert voltage to temperature in Celsius
+    return temperatureC;
+}
+```
+</CodeGroup>
+
+## Temperature Threshold Checking
+
+The system continuously monitors temperature and sets a safety flag:
+
+<CodeGroup>
+```c main.c
+// Check temperature condition
+if (temperature > TEMPERATURE_THRESHOLD) {
+    highTemperature = 1;
+} else {
+    highTemperature = 0;
+}
+```
+</CodeGroup>
+
+<Warning>
+**Current threshold: 20.0°C**
+
+This threshold is set in `main.c:12` and can be adjusted based on your material specifications.
+</Warning>
+
+## Safety Shutdown Mechanism
+
+When high temperature is detected, the system executes a safety shutdown:
+
+<CodeGroup>
+```c main.c
+if (highTemperature) {
+    // Close all fingers by setting servos to minimum pulse
+    set_servo_position(0, 1000);  // Example position value
+    set_servo_position(1, 1000);
+    USART_send_string("WARNING: High temperature detected! Closing all fingers.\r\n");
+    _delay_ms(1000);  // Delay for stability
+    continue;  // Skip other operations
+}
+```
+</CodeGroup>
+
+### Safety Shutdown Actions
+
+<Steps>
+  <Step title="Close all servos">
+    Set all servo positions to minimum value (1000) to close fingers
+  </Step>
+  
+  <Step title="Send warning">
+    Transmit warning message via USART to Python application
+  </Step>
+  
+  <Step title="Delay for stability">
+    Wait 1 second to ensure servos reach safe position
+  </Step>
+  
+  <Step title="Skip normal operations">
+    Continue loop without processing gesture commands
+  </Step>
+</Steps>
+
+<Note>
+The shutdown remains active until temperature drops below the threshold, at which point normal operation resumes.
+</Note>
+
+## Python-Side Temperature Monitoring
+
+The Python application receives and displays temperature data:
+
+<CodeGroup>
+```python finger_tracking.py
+# Check if there is incoming data from Arduino
+if arduino.in_waiting > 0:
+    try:
+        arduino_data = arduino.readline().decode('utf-8').strip()
+        print(f"Received from Arduino: {arduino_data}")
+
+        if arduino_data.startswith("Temperature:"):
+            # Extract and clean the temperature value
+            temperature = arduino_data.split(":")[1].strip()
+            
+            # Convert the temperature to a float
+            temperature_value = float(temperature.split()[0])
+            
+            print(f"Temperature from Arduino: {temperature_value} C")
+```
+</CodeGroup>
+
+### Hysteresis Implementation
+
+The Python side implements hysteresis to prevent rapid state changes:
+
+<CodeGroup>
+```python finger_tracking.py
+# Hysteresis to avoid fluctuating between states
+if temperature_value > 30.0:  # If temperature exceeds 30 degrees Celsius
+    high_temperature = True
+elif temperature_value < 28.0:  # If temperature drops below 28 degrees Celsius
+    high_temperature = False
+```
+</CodeGroup>
+
+<Info>
+**Hysteresis window: 28°C - 30°C**
+
+- **Upper threshold**: 30°C - Triggers high temperature state
+- **Lower threshold**: 28°C - Clears high temperature state
+- **Dead band**: 2°C prevents oscillation near threshold
+</Info>
+
+## Visual Warning Display
+
+When high temperature is detected, the display shows a warning:
+
+<CodeGroup>
+```python finger_tracking.py
+if high_temperature:
+    # Flash the screen red with warning text
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    frame[:, :] = (0, 0, 255)  # Set all pixels to red
+    cv2.putText(frame, "HIGH TEMPERATURE!", (50, 200), 
+                cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 5, cv2.LINE_AA)
+    cv2.putText(frame, "Robot's material can't handle", (50, 300), 
+                cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 0), 3, cv2.LINE_AA)
+```
+</CodeGroup>
+
+<Warning>
+**Safety Priority**: Temperature monitoring overrides all gesture control when threshold is exceeded.
+</Warning>
+
+## Temperature Data Format
+
+The Arduino sends temperature data via USART:
+
+<CodeGroup>
+```c main.c
+// Split temperature into integer and fractional parts
+int temp_int = (int)temperature;
+int temp_frac = (int)((temperature - temp_int) * 100);  // Two decimal places
+
+// Print temperature to serial monitor
+snprintf(buffer, sizeof(buffer), "Temperature: %d.%02d C\r\n", temp_int, abs(temp_frac));
+USART_send_string(buffer);
+```
+</CodeGroup>
+
+### Format Details
+
+<Info>
+**Message format**: `Temperature: XX.XX C\r\n`
+
+- **Integer part**: Temperature in degrees
+- **Fractional part**: Two decimal places
+- **Unit**: Celsius
+- **Example**: `Temperature: 23.45 C`
+</Info>
+
+## Debugging Temperature Readings
+
+Raw ADC values are also transmitted for debugging:
+
+<CodeGroup>
+```c main.c
+// Debugging: Print raw ADC value
+snprintf(buffer, sizeof(buffer), "Raw ADC Value: %d\r\n", analog_value);
+USART_send_string(buffer);
+```
+</CodeGroup>
+
+<Steps>
+  <Step title="Check raw ADC">
+    Verify ADC readings are in expected range (0-1023)
+  </Step>
+  
+  <Step title="Verify voltage">
+    Calculate voltage and ensure it matches expected TMP36 output
+  </Step>
+  
+  <Step title="Validate temperature">
+    Compare calculated temperature with ambient conditions
+  </Step>
+  
+  <Step title="Test threshold">
+    Verify safety shutdown activates at configured threshold
+  </Step>
+</Steps>
+
+## Adjusting the Temperature Threshold
+
+To modify the safety threshold:
+
+<Tabs>
+  <Tab title="Arduino Threshold">
+    Edit the threshold in `main.c:12`:
+    ```c
+    #define TEMPERATURE_THRESHOLD 25.0  // New threshold in Celsius
+    ```
+    This controls when the Arduino closes servos.
+  </Tab>
+  
+  <Tab title="Python Thresholds">
+    Edit hysteresis values in `finger_tracking.py:73-76`:
+    ```python
+    if temperature_value > 35.0:  # Upper threshold
+        high_temperature = True
+    elif temperature_value < 33.0:  # Lower threshold
+        high_temperature = False
+    ```
+    This controls when the Python app shows warnings.
+  </Tab>
+</Tabs>
+
+<Warning>
+Ensure Python thresholds are higher than Arduino threshold to allow Arduino safety shutdown to activate first.
+</Warning>
+
+## Safety System Summary
+
+<AccordionGroup>
+  <Accordion title="Dual-Layer Protection">
+    - **Arduino layer**: Hardware-level shutdown at 20°C
+    - **Python layer**: Visual warning and control override at 30°C
+  </Accordion>
+  
+  <Accordion title="Continuous Monitoring">
+    Temperature is read and checked in every iteration of the main loop (approximately every second).
+  </Accordion>
+  
+  <Accordion title="Fail-Safe Design">
+    If communication fails, Arduino continues independent temperature monitoring and safety shutdown.
+  </Accordion>
+  
+  <Accordion title="Visual Feedback">
+    Temperature is displayed on screen during normal operation and prominent warnings shown during high temperature.
+  </Accordion>
+</AccordionGroup>
+
+<Check>
+The temperature monitoring system provides critical protection for your robotic hand's materials and components.
+</Check>

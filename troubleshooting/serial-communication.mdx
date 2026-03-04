@@ -1,0 +1,308 @@
+---
+title: Serial Communication Issues
+description: Troubleshooting serial port and UART communication problems
+---
+
+Serial communication issues are among the most common problems. This guide helps diagnose and fix serial port errors between Python and Arduino.
+
+## Serial Port Connection Issues
+
+<Accordion title="Error opening serial port: [WinError 2] / FileNotFoundError">
+  **Problem**: Python cannot find the specified COM port.
+
+  **Error Message**:
+  ```
+  Error opening serial port: [WinError 2] The system cannot find the file specified.
+  ```
+
+  **Solutions**:
+
+  1. **Identify the correct COM port**:
+     - **Windows**: Open Device Manager → Ports (COM & LPT)
+     - **Linux**: Run `ls /dev/ttyUSB* /dev/ttyACM*`
+     - **macOS**: Run `ls /dev/cu.*`
+
+  2. **Update the port in code** (finger_tracking.py:34):
+     ```python
+     arduino = serial.Serial('COM12', 9600, timeout=1)  # Change COM12 to your port
+     ```
+
+  3. **Windows example**: Change to `COM3`, `COM4`, etc.
+  4. **Linux example**: Change to `/dev/ttyUSB0` or `/dev/ttyACM0`
+  5. **macOS example**: Change to `/dev/cu.usbmodem14101`
+
+  **Code Reference**: Serial port initialization in finger_tracking.py:33-38
+</Accordion>
+
+<Accordion title="Error opening serial port: [Errno 13] Permission denied">
+  **Problem**: User lacks permission to access the serial port (Linux/macOS).
+
+  **Error Message**:
+  ```
+  Error opening serial port: [Errno 13] Permission denied: '/dev/ttyUSB0'
+  ```
+
+  **Solutions**:
+
+  1. **Add user to dialout group** (Linux):
+     ```bash
+     sudo usermod -a -G dialout $USER
+     ```
+     Then log out and log back in.
+
+  2. **Temporary permission fix**:
+     ```bash
+     sudo chmod 666 /dev/ttyUSB0
+     ```
+
+  3. **macOS**: Grant terminal app permissions in System Preferences → Security & Privacy.
+
+  4. **Verify permissions**:
+     ```bash
+     ls -l /dev/ttyUSB0
+     ```
+</Accordion>
+
+<Accordion title="Error opening serial port: [Errno 16] Device or resource busy">
+  **Problem**: Another program is using the serial port.
+
+  **Solutions**:
+
+  1. **Close Arduino IDE Serial Monitor** - this is the most common cause.
+  2. **Check for other Python processes**:
+     ```bash
+     # Linux/macOS
+     lsof | grep ttyUSB0
+     
+     # Windows (PowerShell)
+     Get-Process | Where-Object {$_.Name -like "*python*"}
+     ```
+
+  3. **Kill conflicting processes** or restart your computer.
+
+  4. **Unplug and replug the Arduino** to reset the connection.
+</Accordion>
+
+<Accordion title="Serial port opens but program exits immediately">
+  **Problem**: The try/except block in finger_tracking.py:33-38 catches an error and calls `exit()`.
+
+  **Solutions**:
+
+  1. **Check the error message** printed to console (finger_tracking.py:37).
+  2. **Verify Arduino is connected** via USB.
+  3. **Ensure drivers are installed** for the USB-to-serial chip (CH340, FTDI, etc.).
+  4. **Try a different USB cable** - some cables are power-only.
+  5. **Test on a different USB port**.
+</Accordion>
+
+## Baud Rate Issues
+
+<Accordion title="No data received or garbled data">
+  **Problem**: Baud rate mismatch between Python and Arduino.
+
+  **Current Configuration**:
+  - Python: 9600 baud (finger_tracking.py:34)
+  - Arduino: 9600 baud (main.c:8)
+
+  **Solutions**:
+
+  1. **Verify both sides match**:
+     ```python
+     # Python side (finger_tracking.py:34)
+     arduino = serial.Serial('COM12', 9600, timeout=1)
+     ```
+
+     ```c
+     // Arduino side (main.c:8)
+     #define BAUD 9600
+     ```
+
+  2. **If changing baud rate**, update BOTH files and re-upload Arduino code.
+
+  3. **Common baud rates**: 9600, 19200, 38400, 57600, 115200
+
+  4. **After changing**, power cycle the Arduino completely.
+</Accordion>
+
+<Accordion title="Baud rate calculation errors on Arduino">
+  **Problem**: UART not initializing correctly due to baud rate prescaler issues.
+
+  **Verification**:
+  
+  The baud rate prescaler is calculated as (main.c:9):
+  ```c
+  #define BAUD_PRESCALE (((F_CPU / (BAUD * 16UL))) - 1)
+  ```
+
+  For 16 MHz clock and 9600 baud:
+  - Expected prescaler: (16000000 / (9600 * 16)) - 1 = 103
+
+  **Solutions**:
+  - Verify F_CPU matches your microcontroller's actual clock (main.c:7).
+  - Use a crystal oscillator for accurate timing if using internal RC oscillator.
+  - Check UBRR0H and UBRR0L register settings (main.c:18-19).
+</Accordion>
+
+## Data Format and Parsing Issues
+
+<Accordion title="Error reading from serial: ValueError or IndexError">
+  **Problem**: Exception occurs when parsing Arduino data (finger_tracking.py:80-81).
+
+  **Error Examples**:
+  ```
+  Error reading from serial: could not convert string to float
+  Error reading from serial: list index out of range
+  ```
+
+  **Causes**:
+  - Incomplete data transmission
+  - Unexpected data format from Arduino
+  - Serial buffer corruption
+
+  **Solutions**:
+
+  1. **Monitor Arduino output format** (finger_tracking.py:61):
+     ```
+     Temperature: 25.34 C
+     Raw ADC Value: 123
+     ```
+
+  2. **Verify expected format** (main.c:106, 94):
+     ```c
+     snprintf(buffer, sizeof(buffer), "Temperature: %d.%02d C\r\n", temp_int, abs(temp_frac));
+     ```
+
+  3. **Check for carriage returns**: Arduino sends `\r\n`, Python strips them (finger_tracking.py:60).
+
+  4. **Add debugging**:
+     ```python
+     print(f"Received from Arduino: {arduino_data}")  # Already in code at line 61
+     ```
+
+  5. **Handle partial reads gracefully** - the try/except block should catch these (finger_tracking.py:58-81).
+</Accordion>
+
+<Accordion title="Temperature parsing fails">
+  **Problem**: Temperature data is received but parsing fails.
+
+  **Expected Format**: `Temperature: XX.XX C` (main.c:106)
+
+  **Parsing Logic** (finger_tracking.py:63-76):
+  ```python
+  if arduino_data.startswith("Temperature:"):
+      temperature = arduino_data.split(":")[1].strip()
+      temperature_value = float(temperature.split()[0])
+  ```
+
+  **Solutions**:
+
+  1. **Verify the exact format** sent by Arduino matches the expected format.
+  2. **Check for extra whitespace** or special characters.
+  3. **Print intermediate parsing steps**:
+     ```python
+     parts = arduino_data.split(":")
+     print(f"Split parts: {parts}")
+     ```
+
+  4. **Ensure Arduino buffer is large enough** (main.c:79 - buffer[64]).
+</Accordion>
+
+<Accordion title="Finger state commands not received by Arduino">
+  **Problem**: Python sends finger states but Arduino doesn't respond.
+
+  **Data Format**: Comma-separated H/M/L values (finger_tracking.py:134-135):
+  ```python
+  states_string = ",".join(finger_states)  # e.g., "H,M,L,L"
+  arduino.write(f"{states_string}\n".encode())
+  ```
+
+  **Solutions**:
+
+  1. **Verify data is being sent** - check console for "Sending states to Arduino" (finger_tracking.py:131).
+  2. **Implement serial receive in Arduino** - the current main.c has a placeholder (main.c:125-126).
+  3. **Add receive logic in Arduino main loop**:
+     ```c
+     if (UCSR0A & (1 << RXC0)) {  // Data available
+         char data = UDR0;  // Read data
+         // Process received finger states
+     }
+     ```
+
+  4. **Ensure newline character is present** (finger_tracking.py:135).
+</Accordion>
+
+## Arduino Communication Failures
+
+<Accordion title="Arduino not responding after upload">
+  **Problem**: Code uploaded successfully but no serial communication.
+
+  **Solutions**:
+
+  1. **Verify USART initialization** (main.c:16-24).
+  2. **Check if program is running** - Arduino should send temperature data continuously.
+  3. **Reset Arduino** - press the reset button or power cycle.
+  4. **Verify upload was successful** - check for error messages in Atmel Studio.
+  5. **Test basic serial echo** to isolate the issue.
+  6. **Ensure crystal oscillator is working** if using external clock.
+</Accordion>
+
+<Accordion title="Timeout errors or slow communication">
+  **Problem**: Serial communication times out frequently.
+
+  **Current Timeout**: 1 second (finger_tracking.py:34)
+
+  **Solutions**:
+
+  1. **Increase timeout if needed**:
+     ```python
+     arduino = serial.Serial('COM12', 9600, timeout=2)  # 2 seconds
+     ```
+
+  2. **Reduce data transmission frequency** on Arduino side.
+  3. **Check for blocking delays** in Arduino code (main.c:121 has 1000ms delay during high temp).
+  4. **Verify USB cable quality** - poor cables cause intermittent issues.
+</Accordion>
+
+<Accordion title="Serial buffer overflow">
+  **Problem**: Data accumulates faster than it's read, causing buffer overflow.
+
+  **Prevention**:
+
+  1. **Check `in_waiting` before reading** (finger_tracking.py:57):
+     ```python
+     if arduino.in_waiting > 0:
+         arduino_data = arduino.readline()
+     ```
+
+  2. **Flush buffer periodically**:
+     ```python
+     arduino.reset_input_buffer()  # Clear input buffer
+     ```
+
+  3. **Reduce Arduino transmission rate** - add delays between sends.
+  4. **Process data faster** on Python side.
+</Accordion>
+
+## Connection Testing
+
+Test serial communication independently:
+
+**Python test script**:
+```python
+import serial
+import time
+
+try:
+    arduino = serial.Serial('COM12', 9600, timeout=1)
+    time.sleep(2)
+    print("Connected successfully!")
+    
+    while True:
+        if arduino.in_waiting > 0:
+            data = arduino.readline().decode('utf-8').strip()
+            print(f"Received: {data}")
+except Exception as e:
+    print(f"Error: {e}")
+```
+
+**Arduino test**: Verify temperature data is being sent (main.c:89-127).

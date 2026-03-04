@@ -1,0 +1,175 @@
+---
+title: Quick Start
+description: Get your OpenCV-controlled robotic hand up and running in minutes
+---
+
+This guide will help you set up and run the OpenCV-controlled robotic hand system with temperature monitoring.
+
+<iframe width="560" height="315" src="https://www.youtube.com/embed/7bhGKp2L6yE" title="Working Demo" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+
+## Prerequisites
+
+Before you begin, ensure you have:
+- Arduino ATmega2560 microcontroller
+- TMP36 temperature sensor
+- Servo motors (minimum 2)
+- USB webcam
+- USB cable for Arduino connection
+- Windows PC with Atmel Studio installed
+
+## Setup Process
+
+<Steps>
+  <Step title="Connect Hardware">
+    Connect the temperature sensor to the microcontroller and establish UART communication to your PC. Connect your webcam to an available USB port.
+    
+    For detailed hardware connections, see the [Hardware Setup](/hardware-setup) guide.
+  </Step>
+
+  <Step title="Install Python Dependencies">
+    Open your terminal and install the required Python packages:
+    
+    ```bash
+    pip install opencv-python mediapipe pyserial numpy
+    ```
+    
+    These packages provide:
+    - `opencv-python`: Computer vision and webcam interface
+    - `mediapipe`: Hand tracking and gesture recognition
+    - `pyserial`: Serial communication with Arduino
+    - `numpy`: Mathematical computations for angle calculations
+  </Step>
+
+  <Step title="Upload Microcontroller Code">
+    1. Open Atmel Studio
+    2. Load the project from `GccApplication1/GccApplication1/main.c`
+    3. Configure AVRdude uploader for your ATmega2560
+    4. Build and upload the code to your microcontroller
+    
+    For detailed instructions, see [Software Installation](/software-installation).
+  </Step>
+
+  <Step title="Configure Serial Port">
+    Open `finger_tracking.py` and update the COM port to match your Arduino connection:
+    
+    ```python
+    arduino = serial.Serial('COM12', 9600, timeout=1)  # Change 'COM12' to your Arduino port
+    ```
+    
+    <Tip>
+    You can find your Arduino's COM port in Device Manager (Windows) or by running `ls /dev/tty*` (Linux/Mac).
+    </Tip>
+  </Step>
+
+  <Step title="Run the System">
+    With your microcontroller connected via USB, run the Python script:
+    
+    ```bash
+    python finger_tracking.py
+    ```
+    
+    The system will:
+    - Initialize the webcam and hand tracking
+    - Establish serial communication with Arduino
+    - Display a live video feed with hand landmarks
+    - Send finger position data to control servos
+    - Monitor temperature readings
+  </Step>
+
+  <Step title="Monitor Output">
+    The OpenCV window displays:
+    - Live webcam feed with hand tracking overlay
+    - Current temperature reading in the top-left corner
+    - High temperature warning (red screen) if temperature exceeds 30°C
+    
+    Console output shows:
+    - Finger states being sent to Arduino (`H`, `M`, `L` for each finger)
+    - Temperature readings from the Arduino
+    - Serial communication status
+  </Step>
+
+  <Step title="Stop the System">
+    Press `q` on your keyboard while the OpenCV window is active to quit the application.
+    
+    The system will automatically:
+    - Release the webcam
+    - Close all windows
+    - Close the serial connection
+  </Step>
+</Steps>
+
+## Understanding the System
+
+### Hand Tracking
+
+The system tracks four fingers (index, middle, ring, little) and classifies each finger's position:
+
+- **H (High)**: Angle > 140° - Finger fully extended
+- **M (Medium)**: Angle 90-140° - Finger half-bent
+- **L (Low)**: Angle < 90° - Finger closed/bent
+
+These states are sent to the Arduino as a comma-separated string: `H,M,L,L`
+
+### Temperature Monitoring
+
+The system includes safety features:
+
+- **Normal Operation**: Temperature < 28°C
+- **Warning Zone**: Temperature 28-30°C (hysteresis zone)
+- **High Temperature Alert**: Temperature > 30°C
+  - Displays red warning screen
+  - Arduino closes all servo fingers to safe position
+  - Prevents material damage to the robotic hand
+
+<Note>
+The temperature threshold is set to 20°C in the Arduino code (`TEMPERATURE_THRESHOLD`) but the Python script uses 30°C as the warning threshold. You may want to adjust these values based on your servo motors' specifications.
+</Note>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Serial Port Connection Failed">
+    - Verify the COM port in `finger_tracking.py` matches your Arduino
+    - Check that no other application is using the serial port
+    - Ensure the Arduino is properly connected via USB
+    - Try unplugging and reconnecting the Arduino
+  </Accordion>
+
+  <Accordion title="Webcam Not Detected">
+    - Verify your webcam is connected and recognized by your system
+    - Try changing `cv2.VideoCapture(0)` to `cv2.VideoCapture(1)` or another index
+    - Check that no other application is using the webcam
+  </Accordion>
+
+  <Accordion title="Hand Tracking Not Working">
+    - Ensure adequate lighting in your environment
+    - Keep your hand within the webcam's field of view
+    - Try adjusting the webcam angle or distance
+    - Make sure your palm is facing the camera
+  </Accordion>
+
+  <Accordion title="Servos Not Responding">
+    - Verify servo connections to Arduino pins (PB1 for index, PB2 for middle)
+    - Check servo power supply (servos may need external power)
+    - Confirm the Arduino code uploaded successfully
+    - Monitor serial output for finger state commands
+  </Accordion>
+
+  <Accordion title="Temperature Reading Issues">
+    - Verify TMP36 sensor is connected to ADC0 pin
+    - Check sensor orientation (flat side facing you, left pin is Vcc)
+    - Monitor raw ADC values in serial output for diagnostics
+    - Ensure proper 5V power supply to the sensor
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Hardware Setup" icon="microchip" href="/hardware-setup">
+    Learn detailed wiring and component connections
+  </Card>
+  <Card title="Software Installation" icon="download" href="/software-installation">
+    Deep dive into development environment setup
+  </Card>
+</CardGroup>

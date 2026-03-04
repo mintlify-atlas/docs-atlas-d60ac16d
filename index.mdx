@@ -1,97 +1,243 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: OpenCV-Controlled Robotic Hand
+description: Build and control a robotic hand using computer vision, hand gesture tracking, and Arduino
+mode: custom
 ---
 
-## Setting up
+<div className="relative overflow-hidden dark:bg-[#0f1117] bg-white">
+  {/* Hero Section */}
+  <div className="relative py-20 px-4 sm:px-6 lg:px-8" style={{background: 'linear-gradient(135deg, #040404 0%, #1a1d27 100%)'}}>
+    <div className="max-w-7xl mx-auto">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div className="lg:col-span-7">
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-white mb-6">
+            OpenCV-Controlled Robotic Hand
+          </h1>
+          <p className="text-lg sm:text-xl text-gray-300 mb-8 max-w-2xl">
+            Build a computer vision-based robotic hand control system with real-time gesture tracking, servo control, and temperature monitoring using OpenCV, MediaPipe, and Arduino.
+          </p>
+          <div className="flex flex-wrap gap-4">
+            <a 
+              href="/quick-start" 
+              className="inline-flex items-center px-6 py-3 rounded-lg font-semibold transition-colors"
+              style={{backgroundColor: '#b95676', color: '#ffffff'}}
+              onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#a04565'}
+              onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#b95676'}
+            >
+              Get Started
+              <svg className="ml-2 w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+              </svg>
+            </a>
+            <a 
+              href="/reference/python-api" 
+              className="inline-flex items-center px-6 py-3 rounded-lg font-semibold border border-white/30 bg-white/10 text-white transition-colors hover:bg-white/20"
+            >
+              View API Reference
+            </a>
+          </div>
+        </div>
+        <div className="lg:col-span-5 hidden lg:block">
+          <div className="relative">
+            <div className="absolute inset-0 bg-gradient-to-r from-[#b95676] to-[#aeae95] opacity-20 blur-3xl rounded-full"></div>
+            <div className="relative p-8 rounded-2xl dark:bg-[#1a1d27] bg-gray-50 dark:border-[#27272a] border-gray-200 border">
+              <div className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-3 h-3 rounded-full" style={{backgroundColor: '#b95676'}}></div>
+                  <div className="h-2 bg-gradient-to-r from-[#b95676] to-transparent rounded w-full"></div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="w-3 h-3 rounded-full" style={{backgroundColor: '#aeae95'}}></div>
+                  <div className="h-2 bg-gradient-to-r from-[#aeae95] to-transparent rounded w-3/4"></div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="w-3 h-3 rounded-full bg-gray-400"></div>
+                  <div className="h-2 bg-gradient-to-r from-gray-400 to-transparent rounded w-5/6"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
-Get your documentation site up and running in minutes.
+  {/* Quick Start Section */}
+  <div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+    <h2 className="text-2xl sm:text-3xl font-semibold dark:text-white text-gray-900 mb-3">
+      Quick start
+    </h2>
+    <p className="text-base dark:text-gray-400 text-gray-600 mb-8">
+      Get your robotic hand up and running in minutes
+    </p>
+    
+    <Steps>
+      <Step title="Set up hardware">
+        Connect your temperature sensor to the Arduino microcontroller, establish UART communication to your PC, and connect a webcam for hand tracking.
+        
+        <Note>
+          You'll need an Arduino (ATmega2560), TMP36 temperature sensor, servo motors, and a USB webcam.
+        </Note>
+      </Step>
+      
+      <Step title="Install dependencies">
+        Install the required Python packages for computer vision and serial communication:
+        
+        ```bash
+        pip install opencv-python mediapipe pyserial numpy
+        ```
+      </Step>
+      
+      <Step title="Flash microcontroller">
+        Use Atmel Studio to compile and upload the C code to your Arduino microcontroller using AVRdude.
+        
+        <Info>
+          The microcontroller handles servo control, temperature monitoring, and serial communication with the Python application.
+        </Info>
+      </Step>
+      
+      <Step title="Run the system">
+        Start the hand tracking application:
+        
+        ```bash
+        python finger_tracking.py
+        ```
+        
+        The system will display your hand tracking in real-time and send finger position commands to the Arduino.
+      </Step>
+    </Steps>
+  </div>
 
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
+  {/* Features Grid */}
+  <div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+    <h2 className="text-2xl sm:text-3xl font-semibold dark:text-white text-gray-900 mb-3">
+      Explore by topic
+    </h2>
+    <p className="text-base dark:text-gray-400 text-gray-600 mb-8">
+      Learn about the key components and capabilities of the system
+    </p>
+    
+    <CardGroup cols={2}>
+      <Card title="Hand tracking" icon="hand-point-up" href="/components/hand-tracking">
+        Real-time finger position detection using MediaPipe and OpenCV with angle-based gesture classification
+      </Card>
+      <Card title="Servo control" icon="gears" href="/components/microcontroller">
+        PWM-based servo motor control on Arduino with multi-channel support for robotic hand actuation
+      </Card>
+      <Card title="Temperature monitoring" icon="temperature-half" href="/guides/temperature-monitoring">
+        Safety system with TMP36 sensor monitoring and automatic shutdown on high temperature detection
+      </Card>
+      <Card title="Serial communication" icon="plug" href="/troubleshooting/serial-communication">
+        Bidirectional UART communication between Python and AVR microcontroller at 9600 baud
+      </Card>
+    </CardGroup>
+  </div>
 
-## Make it yours
+  {/* API Reference */}
+  <div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+    <h2 className="text-2xl sm:text-3xl font-semibold dark:text-white text-gray-900 mb-3">
+      API reference
+    </h2>
+    <p className="text-base dark:text-gray-400 text-gray-600 mb-8">
+      Complete documentation for Python and microcontroller APIs
+    </p>
+    
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <a 
+        href="/reference/python-api" 
+        className="group block rounded-2xl dark:border-[#27272a] border-gray-200 border overflow-hidden no-underline dark:hover:border-[#b95676] hover:border-[#b95676] transition-colors dark:bg-[#1a1d27] bg-white"
+      >
+        <div className="p-6">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-10 h-10 rounded-lg dark:bg-[#242838] bg-gray-100 flex items-center justify-center">
+              <svg className="w-6 h-6 dark:text-gray-300 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+              </svg>
+            </div>
+            <h3 className="text-base font-semibold dark:text-white text-gray-900">Python API</h3>
+          </div>
+          <p className="text-sm dark:text-gray-400 text-gray-600 mb-3">
+            Functions for angle calculation, gesture classification, and hand tracking
+          </p>
+          <div className="flex items-center text-sm font-medium dark:text-gray-300 text-gray-700 dark:group-hover:text-[#b95676] group-hover:text-[#b95676] transition-colors">
+            Explore Python API
+            <svg className="ml-1 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </div>
+        </div>
+      </a>
+      
+      <a 
+        href="/reference/microcontroller-api" 
+        className="group block rounded-2xl dark:border-[#27272a] border-gray-200 border overflow-hidden no-underline dark:hover:border-[#b95676] hover:border-[#b95676] transition-colors dark:bg-[#1a1d27] bg-white"
+      >
+        <div className="p-6">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-10 h-10 rounded-lg dark:bg-[#242838] bg-gray-100 flex items-center justify-center">
+              <svg className="w-6 h-6 dark:text-gray-300 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+              </svg>
+            </div>
+            <h3 className="text-base font-semibold dark:text-white text-gray-900">Microcontroller API</h3>
+          </div>
+          <p className="text-sm dark:text-gray-400 text-gray-600 mb-3">
+            AVR C functions for USART, ADC, PWM timers, and servo control
+          </p>
+          <div className="flex items-center text-sm font-medium dark:text-gray-300 text-gray-700 dark:group-hover:text-[#b95676] group-hover:text-[#b95676] transition-colors">
+            Explore C API
+            <svg className="ml-1 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </div>
+        </div>
+      </a>
+    </div>
+  </div>
 
-Design a docs site that looks great and empowers your users.
+  {/* Resources Section */}
+  <div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+    <h2 className="text-2xl sm:text-3xl font-semibold dark:text-white text-gray-900 mb-3">
+      Resources
+    </h2>
+    <p className="text-base dark:text-gray-400 text-gray-600 mb-8">
+      Additional guides and troubleshooting help
+    </p>
+    
+    <CardGroup cols={3}>
+      <Card title="Calibration guide" icon="sliders" href="/guides/calibration">
+        Fine-tune servo positions and angle thresholds
+      </Card>
+      <Card title="Common issues" icon="circle-question" href="/troubleshooting/common-issues">
+        Solutions to frequently encountered problems
+      </Card>
+      <Card title="Camera setup" icon="camera" href="/troubleshooting/camera-setup">
+        Configure your webcam for optimal tracking
+      </Card>
+    </CardGroup>
+  </div>
 
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
-  </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
-  </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
-  </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
-  </Card>
-</Columns>
-
-## Create beautiful pages
-
-Everything you need to create world-class documentation.
-
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
-
-## Need inspiration?
-
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+  {/* CTA Section */}
+  <div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+    <div className="rounded-2xl p-8 sm:p-12 dark:bg-[#1a1d27] bg-gray-50 dark:border-[#27272a] border-gray-200 border text-center">
+      <h2 className="text-2xl sm:text-3xl font-semibold dark:text-white text-gray-900 mb-4">
+        Ready to build your robotic hand?
+      </h2>
+      <p className="text-base dark:text-gray-400 text-gray-600 mb-8 max-w-2xl mx-auto">
+        Follow our comprehensive quick start guide to set up your hardware, install dependencies, and start controlling your robotic hand with hand gestures.
+      </p>
+      <a 
+        href="/quick-start" 
+        className="inline-flex items-center px-6 py-3 rounded-lg font-semibold transition-colors"
+        style={{backgroundColor: '#b95676', color: '#ffffff'}}
+        onMouseOver={(e) => e.currentTarget.style.backgroundColor = '#a04565'}
+        onMouseOut={(e) => e.currentTarget.style.backgroundColor = '#b95676'}
+      >
+        Get Started Now
+        <svg className="ml-2 w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+        </svg>
+      </a>
+    </div>
+  </div>
+</div>
