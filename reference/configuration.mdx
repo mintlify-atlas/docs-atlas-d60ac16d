@@ -260,7 +260,7 @@ Pulse Width (ms) = OCR1x × 0.0005
 ### Servo Position Values
 
 <ParamField path="Minimum Position" type="uint16_t" default="1000">
-  OCR1A/OCR1B value for minimum servo position (~1.0ms pulse width).
+  OCR1A/OCR1B value for minimum servo position (0.5ms pulse width).
   
   **Location**: `main.c:118-119`
   
@@ -269,7 +269,7 @@ Pulse Width (ms) = OCR1x × 0.0005
   set_servo_position(1, 1000);
   ```
   
-  Pulse width: 1000 × 0.5µs = 0.5ms ≈ 1.0ms
+  Pulse width: 1000 × 0.5µs = 0.5ms
 </ParamField>
 
 <ParamField path="Neutral Position" type="uint16_t" default="3000">
@@ -288,11 +288,11 @@ Pulse Width (ms) = OCR1x × 0.0005
 
 | OCR1x Value | Pulse Width | Servo Angle | Description |
 |-------------|-------------|-------------|-------------|
-| 1000 | ~1.0 ms | 0° | Fully closed |
-| 2000 | ~1.0 ms | 0° | Minimum |
+| 1000 | 0.5 ms | 0° | Fully closed |
+| 2000 | 1.0 ms | 45° | Minimum |
 | 3000 | 1.5 ms | 90° | Neutral |
-| 4000 | 2.0 ms | 180° | Maximum |
-| 5000 | 2.5 ms | 180°+ | Fully open |
+| 4000 | 2.0 ms | 135° | Near maximum |
+| 5000 | 2.5 ms | 180° | Fully open |
 
 ---
 
